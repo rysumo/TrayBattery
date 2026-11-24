@@ -3,6 +3,8 @@ using TrayBattery.App.Tray;
 using TrayBattery.App.UI;
 using TrayBattery.Core.Contracts;
 using TrayBattery.Core.Models;
+using TrayBattery.Infrastructure.Bluetooth;
+using TrayBattery.Infrastructure.Hid;
 using Drawing = System.Drawing;
 
 namespace TrayBattery.Tests.UI;
@@ -120,6 +122,36 @@ public sealed class TrayIconOrchestratorAndCoordinatorTests
         Assert.Equal("há 3 dias", FlyoutFormatter.FormatRelativeTime(now.AddDays(-3), now));
     }
 
+    [Fact]
+    public void ProviderCatalog_CreatesAllFourHardwareProvidersAndDisposesCleanly()
+    {
+        IReadOnlyList<IDeviceBatteryProvider> providers = ProviderCatalog.CreateDefaultProviders();
+        try
+        {
+            Assert.Equal(4, providers.Count);
+            Assert.IsType<BluetoothClassicProvider>(providers[0]);
+            Assert.IsType<BluetoothLeGattProvider>(providers[1]);
+            Assert.IsType<AttackSharkX11Provider>(providers[2]);
+            Assert.IsType<StandardHidPowerProvider>(providers[3]);
+        }
+        finally
+        {
+            ProviderCatalog.DisposeProviders(providers);
+        }
+    }
+
+    [Fact]
+    public void ProviderCatalog_DisposeProviders_DisposesAllEvenWhenOneThrows()
+    {
+        ThrowingDisposableProvider throwing = new();
+        TrackingDisposableProvider tracking = new();
+
+        ProviderCatalog.DisposeProviders([throwing, tracking]);
+
+        Assert.True(throwing.DisposeCalled);
+        Assert.True(tracking.DisposeCalled);
+    }
+
     private static DeviceStatusView CreateActiveView(
         string id,
         string name,
@@ -225,5 +257,27 @@ public sealed class TrayIconOrchestratorAndCoordinatorTests
         public string ProviderName => "StaticProvider";
         public Task<IReadOnlyList<DeviceReading>> QueryDevicesAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(readings);
+    }
+
+    private sealed class ThrowingDisposableProvider : IDeviceBatteryProvider, IDisposable
+    {
+        public string ProviderName => "ThrowingDisposable";
+        public bool DisposeCalled { get; private set; }
+        public Task<IReadOnlyList<DeviceReading>> QueryDevicesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<DeviceReading>>([]);
+        public void Dispose()
+        {
+            DisposeCalled = true;
+            throw new InvalidOperationException("Simulated dispose error");
+        }
+    }
+
+    private sealed class TrackingDisposableProvider : IDeviceBatteryProvider, IDisposable
+    {
+        public string ProviderName => "TrackingDisposable";
+        public bool DisposeCalled { get; private set; }
+        public Task<IReadOnlyList<DeviceReading>> QueryDevicesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<DeviceReading>>([]);
+        public void Dispose() => DisposeCalled = true;
     }
 }

@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
@@ -39,9 +41,12 @@ public partial class App : Application
             return;
         }
 
-        if (HasCliFlag(e.Args, "--diagnose"))
+        if (TryGetCliOption(e.Args, "--diagnose", out string? diagnoseOutputPath))
         {
-            await RunDiagnoseAndExitAsync();
+            string? resolvedPath = !string.IsNullOrWhiteSpace(diagnoseOutputPath) && !diagnoseOutputPath.StartsWith("--", StringComparison.Ordinal)
+                ? diagnoseOutputPath
+                : null;
+            await RunDiagnoseAndExitAsync(resolvedPath);
             return;
         }
 
@@ -240,23 +245,40 @@ public partial class App : Application
         }
     }
 
-    private async Task RunDiagnoseAndExitAsync()
+    private async Task RunDiagnoseAndExitAsync(string? outputFilePath)
     {
-        _ = AttachConsole(AttachParentProcess);
+        if (!Console.IsOutputRedirected && !Console.IsErrorRedirected)
+        {
+            _ = AttachConsole(AttachParentProcess);
+        }
 
         IReadOnlyList<IDeviceBatteryProvider> providers = ProviderCatalog.CreateDefaultProviders();
         try
         {
             List<DeviceReading> readings = [];
+            List<object> providerReports = [];
+
             foreach (IDeviceBatteryProvider provider in providers)
             {
                 try
                 {
                     IReadOnlyList<DeviceReading> batch = await provider.QueryDevicesAsync();
                     readings.AddRange(batch);
+                    providerReports.Add(new
+                    {
+                        provider.ProviderName,
+                        ReadingCount = batch.Count,
+                        Status = "Ok"
+                    });
                 }
                 catch (Exception ex)
                 {
+                    providerReports.Add(new
+                    {
+                        provider.ProviderName,
+                        ReadingCount = 0,
+                        Status = $"Error: {ex.Message}"
+                    });
                     Console.Error.WriteLine($"[ProviderError] {provider.ProviderName}: {ex.Message}");
                 }
             }
@@ -273,18 +295,35 @@ public partial class App : Application
 
             string payload = JsonSerializer.Serialize(new
             {
+                ObservedAtUtc = DateTimeOffset.UtcNow,
                 ProviderCount = providers.Count,
+                Providers = providerReports,
                 RawReadingCount = readings.Count,
                 result.ActiveDevices,
                 result.OfflineDevices
             }, options);
 
+            if (!string.IsNullOrWhiteSpace(outputFilePath))
+            {
+                string fullPath = Path.GetFullPath(outputFilePath);
+                string? dir = Path.GetDirectoryName(fullPath);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                await File.WriteAllTextAsync(fullPath, payload, Encoding.UTF8);
+            }
+
             Console.WriteLine(payload);
+            Console.Out.Flush();
+            Console.Error.Flush();
             Shutdown(0);
         }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"[DiagnoseError] {ex}");
+            Console.Error.Flush();
             Shutdown(1);
         }
         finally
@@ -305,19 +344,6 @@ public partial class App : Application
         }
 
         value = null;
-        return false;
-    }
-
-    private static bool HasCliFlag(string[] args, string flagName)
-    {
-        foreach (string arg in args)
-        {
-            if (string.Equals(arg, flagName, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
         return false;
     }
 
