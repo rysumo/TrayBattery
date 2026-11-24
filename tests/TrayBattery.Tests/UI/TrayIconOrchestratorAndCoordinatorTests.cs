@@ -12,7 +12,7 @@ namespace TrayBattery.Tests.UI;
 public sealed class TrayIconOrchestratorAndCoordinatorTests
 {
     [Fact]
-    public void Orchestrator_ZeroActiveDevices_ShowsSingleStandbySlotAndRemovesWhenDeviceConnects()
+    public void Orchestrator_MaintainsSingleAnchorSlotAndUpdatesCombinedSummaryTooltip()
     {
         FakeSlotFactory factory = new();
         FakeStartupService startup = new();
@@ -24,45 +24,46 @@ public sealed class TrayIconOrchestratorAndCoordinatorTests
             onExit: static () => { },
             slotFactory: factory);
 
-        // 0 active -> Standby icon shown.
+        // 0 active -> Single Standby anchor icon shown.
         orchestrator.ApplySnapshot(Array.Empty<DeviceStatusView>(), lightTaskbar: false, dpiScale: 1.5);
 
         Assert.True(orchestrator.IsShowingStandby);
-        Assert.Equal(0, orchestrator.ActiveIconCount);
-        FakeTraySlot standbySlot = Assert.Single(factory.ActiveSlots);
-        Assert.Equal(TrayIconOrchestrator.StandbyTooltip, standbySlot.TooltipText);
-        Assert.True(standbySlot.Visible);
+        Assert.Equal(1, orchestrator.ActiveIconCount);
+        Assert.Equal(0, orchestrator.ActiveDeviceCount);
+        FakeTraySlot anchorSlot = Assert.Single(factory.ActiveSlots);
+        Assert.Equal(TrayIconOrchestrator.StandbyTooltip, anchorSlot.TooltipText);
+        Assert.True(anchorSlot.Visible);
 
-        // 2 active devices connect -> Standby disposed, 2 active slots created.
+        // 2 active devices connect -> Reuses single anchor slot with combined tooltip (no cramped multi-icons in tray).
         DeviceStatusView mouse = CreateActiveView("atk-x11:primary", "Attack Shark X11", DeviceKind.Mouse, 78, true, BatteryVisualState.ChargingBlue);
         DeviceStatusView buds = CreateActiveView("bt:buds", "REDMI Buds 8 Lite", DeviceKind.Headset, 94, false, BatteryVisualState.HighGreen);
 
         orchestrator.ApplySnapshot([mouse, buds], lightTaskbar: false, dpiScale: 1.5);
 
         Assert.False(orchestrator.IsShowingStandby);
-        Assert.Equal(2, orchestrator.ActiveIconCount);
-        Assert.True(standbySlot.IsDisposed);
-        Assert.Equal(2, factory.ActiveSlots.Count);
-        Assert.Contains(factory.ActiveSlots, s => s.TooltipText == "Attack Shark X11 — 78% (Carregando)");
-        Assert.Contains(factory.ActiveSlots, s => s.TooltipText == "REDMI Buds 8 Lite — 94% (Carga alta)");
+        Assert.Equal(1, orchestrator.ActiveIconCount);
+        Assert.Equal(2, orchestrator.ActiveDeviceCount);
+        Assert.Single(factory.ActiveSlots);
+        Assert.Equal("Attack Shark X11: 78% (Carregando) | REDMI Buds 8 Lite: 94%", anchorSlot.TooltipText);
 
         // Same visual state does NOT re-render icon unnecessarily.
-        int iconSetsBefore = factory.ActiveSlots.Sum(s => s.IconSetCount);
+        int iconSetsBefore = anchorSlot.IconSetCount;
         orchestrator.ApplySnapshot([mouse, buds], lightTaskbar: false, dpiScale: 1.5);
-        Assert.Equal(iconSetsBefore, factory.ActiveSlots.Sum(s => s.IconSetCount));
+        Assert.Equal(iconSetsBefore, anchorSlot.IconSetCount);
 
-        // One device disconnects -> removed & disposed immediately, remaining stays.
+        // One device disconnects -> single device tooltip shown.
         orchestrator.ApplySnapshot([mouse], lightTaskbar: false, dpiScale: 1.5);
         Assert.Equal(1, orchestrator.ActiveIconCount);
-        Assert.Single(factory.ActiveSlots);
+        Assert.Equal(1, orchestrator.ActiveDeviceCount);
+        Assert.Equal("Attack Shark X11 — 78% (Carregando)", anchorSlot.TooltipText);
 
         // Last device hidden -> Standby returns immediately.
         DeviceStatusView hiddenMouse = mouse with { IsHidden = true };
         orchestrator.ApplySnapshot([hiddenMouse], lightTaskbar: false, dpiScale: 1.5);
         Assert.True(orchestrator.IsShowingStandby);
-        Assert.Equal(0, orchestrator.ActiveIconCount);
-        Assert.Single(factory.ActiveSlots);
-        Assert.Equal(TrayIconOrchestrator.StandbyTooltip, factory.ActiveSlots[0].TooltipText);
+        Assert.Equal(1, orchestrator.ActiveIconCount);
+        Assert.Equal(0, orchestrator.ActiveDeviceCount);
+        Assert.Equal(TrayIconOrchestrator.StandbyTooltip, anchorSlot.TooltipText);
     }
 
     [Fact]
@@ -235,6 +236,10 @@ public sealed class TrayIconOrchestratorAndCoordinatorTests
         }
 
         public void UpdateMenuTheme(bool appsUseLightTheme)
+        {
+        }
+
+        public void ShowContextMenuAtCursor()
         {
         }
 

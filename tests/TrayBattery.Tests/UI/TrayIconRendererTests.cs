@@ -88,6 +88,26 @@ public sealed partial class TrayIconRendererTests
         Assert.True(CountOpaquePixels(bitmap) > 50);
     }
 
+    [Theory]
+    [InlineData(BatteryVisualState.ChargingBlue, 75, true, false, 0x3B, 0x82, 0xF6)]
+    [InlineData(BatteryVisualState.HighGreen, 95, false, false, 0x22, 0xC5, 0x5E)]
+    [InlineData(BatteryVisualState.CriticalRed, 10, false, true, 0xEF, 0x44, 0x44)]
+    public void RenderAnchorBitmap_RendersCleanBatteryOutlineWithSemanticFill(
+        BatteryVisualState state,
+        int percent,
+        bool isCharging,
+        bool lightTaskbar,
+        byte r,
+        byte g,
+        byte b)
+    {
+        using Drawing.Bitmap bitmap = TrayIconRenderer.RenderAnchorBitmap(percent, isCharging, state, 32, lightTaskbar);
+
+        Assert.Equal(32, bitmap.Width);
+        Assert.Equal(32, bitmap.Height);
+        Assert.True(HasMatchingColorPixel(bitmap, r, g, b, tolerance: 24));
+    }
+
     [Fact]
     public void RenderDeviceAndStandbyIcon_RepeatedRenderAndDispose_DoesNotLeakGdiOrUserHandles()
     {
