@@ -1,0 +1,663 @@
+<Window x:Class="TrayBattery.App.UI.FlyoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TrayBattery"
+        Width="396"
+        SizeToContent="Height"
+        MaxHeight="680"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Topmost="True"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        FontFamily="Segoe UI Variable Text, Segoe UI">
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#181B20" />
+        <SolidColorBrush x:Key="RowSurfaceBrush" Color="#21262D" />
+        <SolidColorBrush x:Key="HoverSurfaceBrush" Color="#2A313C" />
+        <SolidColorBrush x:Key="PressedSurfaceBrush" Color="#323B48" />
+        <SolidColorBrush x:Key="HairlineBrush" Color="#30363D" />
+        <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F1F5F9" />
+        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#94A3B8" />
+        <SolidColorBrush x:Key="MutedTextBrush" Color="#7D8898" />
+        <SolidColorBrush x:Key="ProgressTrackBrush" Color="#2D3440" />
+        <SolidColorBrush x:Key="PillSurfaceBrush" Color="#2A313C" />
+        <SolidColorBrush x:Key="PillBorderBrush" Color="#3B4452" />
+        <SolidColorBrush x:Key="PillTextBrush" Color="#CBD5E1" />
+        <SolidColorBrush x:Key="ToggleTrackOffBrush" Color="#3B4452" />
+        <SolidColorBrush x:Key="ToggleThumbBrush" Color="#F8FAFC" />
+        <SolidColorBrush x:Key="DangerHoverBgBrush" Color="#451C22" />
+        <SolidColorBrush x:Key="DangerHoverFgBrush" Color="#FCA5A5" />
+        <SolidColorBrush x:Key="AccentBlueBrush" Color="#3B82F6" />
+        <SolidColorBrush x:Key="FocusRingBrush" Color="#3B82F6" />
+
+        <Style x:Key="FluentFocusVisual">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border Margin="-2"
+                                CornerRadius="8"
+                                BorderThickness="2"
+                                BorderBrush="{DynamicResource FocusRingBrush}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GhostIconButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="ButtonChrome"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ButtonChrome" Property="Background" Value="{DynamicResource HoverSurfaceBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="ButtonChrome" Property="Background" Value="{DynamicResource PressedSurfaceBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SubtleLinkButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="LinkChrome"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="LinkChrome" Property="Background" Value="{DynamicResource HoverSurfaceBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="LinkChrome" Property="Background" Value="{DynamicResource PressedSurfaceBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DangerGhostButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="DangerChrome"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="DangerChrome" Property="Background" Value="{DynamicResource DangerHoverBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource DangerHoverFgBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="DangerChrome" Property="Opacity" Value="0.85" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FluentToggleSwitchStyle" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="SwitchTrack"
+                                    Width="36"
+                                    Height="20"
+                                    CornerRadius="10"
+                                    Background="{DynamicResource ToggleTrackOffBrush}"
+                                    Padding="3">
+                                <Ellipse x:Name="SwitchThumb"
+                                         Width="14"
+                                         Height="14"
+                                         HorizontalAlignment="Left"
+                                         Fill="{DynamicResource ToggleThumbBrush}" />
+                            </Border>
+                            <ContentPresenter Margin="10,0,0,0"
+                                              VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="{DynamicResource AccentBlueBrush}" />
+                                <Setter TargetName="SwitchThumb" Property="HorizontalAlignment" Value="Right" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SemanticProgressBarStyle" TargetType="ProgressBar">
+            <Setter Property="Height" Value="5" />
+            <Setter Property="Minimum" Value="0" />
+            <Setter Property="Maximum" Value="100" />
+            <Setter Property="Background" Value="{DynamicResource ProgressTrackBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid Height="{TemplateBinding Height}" ClipToBounds="True">
+                            <Border x:Name="PART_Track"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="2.5" />
+                            <Border x:Name="PART_Indicator"
+                                    HorizontalAlignment="Left"
+                                    Background="{TemplateBinding Foreground}"
+                                    CornerRadius="2.5" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="6" />
+            <Setter Property="MinWidth" Value="6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="0,4,2,4">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border CornerRadius="3"
+                                                        Background="{DynamicResource HairlineBrush}" />
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- Outer margin gives clean room for directional drop shadow without clipping -->
+    <Grid Margin="12">
+        <Border x:Name="FlyoutRootBorder"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}"
+                BorderThickness="1"
+                CornerRadius="12">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="22"
+                                  ShadowDepth="6"
+                                  Direction="270"
+                                  Opacity="0.34"
+                                  Color="#000000" />
+            </Border.Effect>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="1" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="1" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <Grid Grid.Row="0" Margin="16,14,12,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Brand vector emblem -->
+                    <Border Grid.Column="0"
+                            Width="28"
+                            Height="28"
+                            CornerRadius="8"
+                            Background="{DynamicResource RowSurfaceBrush}"
+                            VerticalAlignment="Center"
+                            Margin="0,0,10,0">
+                        <Path Width="15"
+                              Height="15"
+                              Stretch="Uniform"
+                              Stroke="{DynamicResource AccentBlueBrush}"
+                              StrokeThickness="1.7"
+                              StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Data="M2,7 L17,7 C18.1,7 19,7.9 19,9 L19,15 C19,16.1 18.1,17 17,17 L2,17 C0.9,17 0,16.1 0,15 L0,9 C0,7.9 0.9,7 2,7 Z M21,10.2 L21,13.8 M5,10.5 L5,13.5 M9,10.5 L9,13.5 M13,10.5 L13,13.5" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="TrayBattery"
+                                   FontSize="14.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource PrimaryTextBrush}" />
+                        <TextBlock x:Name="HeaderSubtitleText"
+                                   Text="Nenhum periférico conectado"
+                                   FontSize="11.5"
+                                   Margin="0,1,0,0"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+
+                    <Button x:Name="RefreshButton"
+                            Grid.Column="2"
+                            Width="32"
+                            Height="32"
+                            Style="{StaticResource GhostIconButtonStyle}"
+                            ToolTip="Atualizar agora"
+                            AutomationProperties.Name="Atualizar agora"
+                            Click="OnRefreshClick">
+                        <Path Width="14"
+                              Height="14"
+                              Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.8"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round"
+                              Data="M20,12 A8,8 0 1,1 17.6,6.3 M20,4 L20,8.5 L15.5,8.5" />
+                    </Button>
+                </Grid>
+
+                <Rectangle Grid.Row="1" Fill="{DynamicResource HairlineBrush}" />
+
+                <!-- Body: Active + Offline Devices -->
+                <ScrollViewer Grid.Row="2"
+                              MaxHeight="520"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="12,12,12,10">
+                        <!-- Conectados Header -->
+                        <Grid Margin="4,0,4,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       Text="Conectados"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" />
+                            <TextBlock x:Name="ActiveCountText"
+                                       Grid.Column="1"
+                                       Text="0"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource MutedTextBrush}" />
+                        </Grid>
+
+                        <!-- Empty State -->
+                        <Border x:Name="EmptyStatePanel"
+                                Visibility="Collapsed"
+                                Background="{DynamicResource RowSurfaceBrush}"
+                                CornerRadius="10"
+                                Padding="16,18"
+                                Margin="0,0,0,6">
+                            <StackPanel HorizontalAlignment="Center">
+                                <Path Width="26"
+                                      Height="26"
+                                      Margin="0,0,0,8"
+                                      HorizontalAlignment="Center"
+                                      Stretch="Uniform"
+                                      Stroke="{DynamicResource MutedTextBrush}"
+                                      StrokeThickness="1.6"
+                                      StrokeLineJoin="Round"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Data="M2,7 L17,7 C18.1,7 19,7.9 19,9 L19,15 C19,16.1 18.1,17 17,17 L2,17 C0.9,17 0,16.1 0,15 L0,9 C0,7.9 0.9,7 2,7 Z M21,10.2 L21,13.8 M6.5,12 L12.5,12" />
+                                <TextBlock Text="Nenhum periférico conectado"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource PrimaryTextBrush}" />
+                                <TextBlock Text="Conecte um mouse, fone ou teclado sem fio para acompanhar a bateria em tempo real."
+                                           FontSize="11.5"
+                                           Margin="0,4,0,0"
+                                           TextWrapping="Wrap"
+                                           TextAlignment="Center"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Connected Devices List -->
+                        <ItemsControl x:Name="ActiveDevicesList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="9"
+                                            Padding="10,10,10,11"
+                                            Margin="0,0,0,6"
+                                            Background="{DynamicResource RowSurfaceBrush}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- Device vector icon tile -->
+                                            <Border Grid.Column="0"
+                                                    Width="34"
+                                                    Height="34"
+                                                    CornerRadius="8"
+                                                    Margin="0,1,11,0"
+                                                    VerticalAlignment="Top"
+                                                    Background="{DynamicResource SurfaceBrush}">
+                                                <Path Width="17"
+                                                      Height="17"
+                                                      Stretch="Uniform"
+                                                      Stroke="{Binding SemanticBrush}"
+                                                      StrokeThickness="1.75"
+                                                      StrokeLineJoin="Round"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round"
+                                                      Data="{Binding DeviceIconGeometry}" />
+                                            </Border>
+
+                                            <!-- Content & progress -->
+                                            <StackPanel Grid.Column="1">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding DisplayName}"
+                                                               FontSize="13.5"
+                                                               FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource PrimaryTextBrush}" />
+
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding BatteryText}"
+                                                               FontSize="14.5"
+                                                               FontWeight="SemiBold"
+                                                               Margin="10,0,0,0"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{Binding PercentageBrush}" />
+                                                </Grid>
+
+                                                <!-- Protocol pill + semantic status badge -->
+                                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                    <Border Background="{DynamicResource PillSurfaceBrush}"
+                                                            BorderBrush="{DynamicResource PillBorderBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4"
+                                                            Padding="6,1.5">
+                                                        <TextBlock Text="{Binding ProtocolLabel}"
+                                                                   FontSize="10.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource PillTextBrush}" />
+                                                    </Border>
+
+                                                    <Border Visibility="{Binding StatusBadgeVisibility}"
+                                                            Background="{Binding StatusBadgeBackground}"
+                                                            CornerRadius="4"
+                                                            Padding="6,1.5"
+                                                            Margin="6,0,0,0">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Path Visibility="{Binding ChargingBoltVisibility}"
+                                                                  Width="8"
+                                                                  Height="10"
+                                                                  Margin="0,0,4,0"
+                                                                  Stretch="Uniform"
+                                                                  Fill="{Binding StatusBadgeForeground}"
+                                                                  Data="M13,2 L5,13 L11,13 L10,22 L19,10.5 L13,10.5 Z" />
+                                                            <TextBlock Text="{Binding StatusBadgeText}"
+                                                                       FontSize="10.5"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{Binding StatusBadgeForeground}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <!-- Semantic progress bar -->
+                                                <ProgressBar Margin="0,9,0,0"
+                                                             Value="{Binding ProgressValue, Mode=OneWay}"
+                                                             Foreground="{Binding SemanticBrush}"
+                                                             Style="{StaticResource SemanticProgressBarStyle}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Offline Section -->
+                        <StackPanel x:Name="OfflineSectionPanel"
+                                    Visibility="Collapsed"
+                                    Margin="0,6,0,0">
+                            <Rectangle Height="1"
+                                       Margin="4,2,4,10"
+                                       Fill="{DynamicResource HairlineBrush}" />
+
+                            <Grid Margin="4,0,2,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Offline"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                                    <TextBlock x:Name="OfflineCountText"
+                                               Text="0"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Margin="6,0,0,0"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                </StackPanel>
+
+                                <Button x:Name="ToggleHiddenButton"
+                                        Grid.Column="1"
+                                        Visibility="Collapsed"
+                                        Style="{StaticResource SubtleLinkButtonStyle}"
+                                        Content="Mostrar ocultos"
+                                        Click="OnToggleShowHiddenClick" />
+                            </Grid>
+
+                            <ItemsControl x:Name="OfflineDevicesList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="8"
+                                                Padding="8,7,6,7"
+                                                Margin="0,0,0,4"
+                                                Opacity="{Binding RowOpacity}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource RowSurfaceBrush}" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Path Grid.Column="0"
+                                                      Width="15"
+                                                      Height="15"
+                                                      Margin="2,0,10,0"
+                                                      VerticalAlignment="Center"
+                                                      Stretch="Uniform"
+                                                      Stroke="{DynamicResource MutedTextBrush}"
+                                                      StrokeThickness="1.6"
+                                                      StrokeLineJoin="Round"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round"
+                                                      Data="{Binding DeviceIconGeometry}" />
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding DisplayName}"
+                                                                   FontSize="12.5"
+                                                                   FontWeight="Medium"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Foreground="{DynamicResource PrimaryTextBrush}" />
+                                                        <Border Visibility="{Binding HiddenTagVisibility}"
+                                                                Background="{DynamicResource PillSurfaceBrush}"
+                                                                CornerRadius="4"
+                                                                Padding="5,1"
+                                                                Margin="6,0,0,0"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="Oculto"
+                                                                       FontSize="10"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource MutedTextBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
+
+                                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                        <TextBlock Text="{Binding ProtocolLabel}"
+                                                                   FontSize="11"
+                                                                   FontWeight="Medium"
+                                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                                        <TextBlock Text=" · "
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                                        <TextBlock Text="{Binding RelativeTimeText}"
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+
+                                                <TextBlock Grid.Column="2"
+                                                           Text="{Binding BatteryText}"
+                                                           FontSize="12.5"
+                                                           FontWeight="SemiBold"
+                                                           Margin="8,0,6,0"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}" />
+
+                                                <Button Grid.Column="3"
+                                                        Width="28"
+                                                        Height="28"
+                                                        Style="{StaticResource GhostIconButtonStyle}"
+                                                        Tag="{Binding}"
+                                                        ToolTip="{Binding ToggleVisibilityTooltip}"
+                                                        AutomationProperties.Name="{Binding ToggleVisibilityTooltip}"
+                                                        Click="OnToggleDeviceHiddenClick">
+                                                    <Path Width="13"
+                                                          Height="13"
+                                                          Stretch="Uniform"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          StrokeThickness="1.7"
+                                                          StrokeStartLineCap="Round"
+                                                          StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round"
+                                                          Data="{Binding ToggleVisibilityGeometry}" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <Rectangle Grid.Row="3" Fill="{DynamicResource HairlineBrush}" />
+
+                <!-- Footer -->
+                <Grid Grid.Row="4" Margin="16,11,12,11">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <CheckBox x:Name="StartupToggleCheckBox"
+                              Grid.Column="0"
+                              Content="Iniciar com o Windows"
+                              Style="{StaticResource FluentToggleSwitchStyle}"
+                              Click="OnStartupToggleClick" />
+
+                    <Button x:Name="ExitButton"
+                            Grid.Column="1"
+                            Style="{StaticResource DangerGhostButtonStyle}"
+                            Click="OnExitClick">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Path Width="12"
+                                  Height="12"
+                                  Margin="0,0,6,0"
+                                  Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Data="M12,3 L12,11 M7.1,6.5 A7,7 0 1,0 16.9,6.5" />
+                            <TextBlock Text="Encerrar" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
