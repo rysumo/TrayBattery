@@ -28,6 +28,7 @@ public partial class App : Application
     private BatteryMonitorCoordinator? _coordinator;
     private HardwareEventMonitor? _hardwareMonitor;
     private TrayIconOrchestrator? _trayOrchestrator;
+    private TaskbarStripWindow? _taskbarStripWindow;
     private FlyoutWindow? _flyoutWindow;
     private WindowsThemeSnapshot _currentTheme = new(false, false);
 
@@ -98,16 +99,24 @@ public partial class App : Application
 
         _trayOrchestrator = new TrayIconOrchestrator(
             _startupService,
-            onToggleFlyout: () => Dispatcher.Invoke(() => _flyoutWindow?.ToggleVisibility()),
-            onOpenFlyout: () => Dispatcher.Invoke(() => _flyoutWindow?.ShowAnchored()),
+            onToggleFlyout: () => Dispatcher.Invoke(() => _flyoutWindow?.ToggleVisibility(_taskbarStripWindow?.GetAnchorDipBounds())),
+            onOpenFlyout: () => Dispatcher.Invoke(() => _flyoutWindow?.ShowAnchored(_taskbarStripWindow?.GetAnchorDipBounds())),
             onRefreshNow: () => Dispatcher.InvokeAsync(async () => await RefreshNowAsync()),
             onExit: () => Dispatcher.Invoke(() => Shutdown(0)),
             appsUseLightTheme: _currentTheme.AppsUseLightTheme);
+
+        _taskbarStripWindow = new TaskbarStripWindow();
+        _taskbarStripWindow.StripLeftClicked += (_, anchor) => _flyoutWindow?.ToggleVisibility(anchor);
+        _taskbarStripWindow.StripRightClicked += (_, _) => _trayOrchestrator?.ShowContextMenuAtCursor();
 
         _trayOrchestrator.ApplySnapshot(
             _coordinator.LatestResult.ActiveDevices,
             _currentTheme.SystemUsesLightTheme,
             GetPrimaryDpiScale());
+
+        _taskbarStripWindow.UpdateDevices(
+            _coordinator.LatestResult.ActiveDevices,
+            _currentTheme.SystemUsesLightTheme);
 
         _hardwareMonitor = new HardwareEventMonitor();
         _hardwareMonitor.RefreshRequested += (_, _) =>
@@ -166,6 +175,9 @@ public partial class App : Application
                 result.ActiveDevices,
                 _currentTheme.SystemUsesLightTheme,
                 GetPrimaryDpiScale());
+            _taskbarStripWindow?.UpdateDevices(
+                result.ActiveDevices,
+                _currentTheme.SystemUsesLightTheme);
         });
     }
 
@@ -176,6 +188,7 @@ public partial class App : Application
         {
             _flyoutWindow?.ApplyTheme(snapshot.AppsUseLightTheme);
             _trayOrchestrator?.UpdateMenuTheme(snapshot.AppsUseLightTheme);
+            _taskbarStripWindow?.UpdateTheme(snapshot.SystemUsesLightTheme);
 
             if (_coordinator is not null)
             {
@@ -183,6 +196,9 @@ public partial class App : Application
                     _coordinator.LatestResult.ActiveDevices,
                     snapshot.SystemUsesLightTheme,
                     GetPrimaryDpiScale());
+                _taskbarStripWindow?.UpdateDevices(
+                    _coordinator.LatestResult.ActiveDevices,
+                    snapshot.SystemUsesLightTheme);
             }
         });
     }
@@ -375,6 +391,12 @@ public partial class App : Application
 
         _trayOrchestrator?.Dispose();
         _trayOrchestrator = null;
+
+        if (_taskbarStripWindow is not null)
+        {
+            _taskbarStripWindow.Close();
+            _taskbarStripWindow = null;
+        }
 
         if (_flyoutWindow is not null)
         {

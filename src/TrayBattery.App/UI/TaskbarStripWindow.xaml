@@ -1,0 +1,17 @@
+<Window x:Class="TrayBattery.App.UI.TaskbarStripWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:TrayBattery.App.UI"
+        Title="TrayBattery Taskbar Strip"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True">
+    <ui:TaskbarStripContent x:Name="StripContent" />
+</Window>

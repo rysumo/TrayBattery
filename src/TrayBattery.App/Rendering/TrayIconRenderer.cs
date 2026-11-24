@@ -64,6 +64,73 @@ public static partial class TrayIconRenderer
         return CreateIconFromBitmap(bitmap);
     }
 
+    public static Drawing.Icon RenderAnchorIcon(
+        int? lowestPercent,
+        bool anyCharging,
+        BatteryVisualState mostUrgentState,
+        int sizePx,
+        bool lightTaskbar)
+    {
+        using Drawing.Bitmap bitmap = RenderAnchorBitmap(lowestPercent, anyCharging, mostUrgentState, sizePx, lightTaskbar);
+        return CreateIconFromBitmap(bitmap);
+    }
+
+    public static Drawing.Bitmap RenderAnchorBitmap(
+        int? lowestPercent,
+        bool anyCharging,
+        BatteryVisualState mostUrgentState,
+        int sizePx,
+        bool lightTaskbar)
+    {
+        int clampedSize = Math.Clamp(sizePx, 16, 128);
+        Drawing.Bitmap bitmap = new(clampedSize, clampedSize, Drawing.Imaging.PixelFormat.Format32bppPArgb);
+
+        using Drawing.Graphics g = Drawing.Graphics.FromImage(bitmap);
+        ConfigureGraphics(g);
+
+        float s = clampedSize / 32f;
+        Drawing.Color strokeColor = lightTaskbar ? DigitLightTaskbar : DigitDarkTaskbar;
+        Drawing.Color semanticColor = GetSemanticColor(mostUrgentState, lightTaskbar);
+
+        float strokeWidth = Math.Max(1.4f, 2.2f * s);
+        using Drawing.Pen outlinePen = new(strokeColor, strokeWidth)
+        {
+            LineJoin = Drawing2D.LineJoin.Round,
+            StartCap = Drawing2D.LineCap.Round,
+            EndCap = Drawing2D.LineCap.Round
+        };
+
+        Drawing.RectangleF bodyRect = new(2.5f * s, 8.5f * s, 23.0f * s, 15.0f * s);
+        using (Drawing2D.GraphicsPath bodyPath = CreateRoundedRect(bodyRect, 3.2f * s))
+        {
+            g.DrawPath(outlinePen, bodyPath);
+        }
+
+        using (Drawing.SolidBrush capBrush = new(strokeColor))
+        using (Drawing2D.GraphicsPath capPath = CreateRoundedRect(new Drawing.RectangleF(26.8f * s, 12.6f * s, 2.7f * s, 6.8f * s), 1.2f * s))
+        {
+            g.FillPath(capBrush, capPath);
+        }
+
+        float fillFraction = lowestPercent.HasValue
+            ? Math.Max(0.18f, Math.Clamp(lowestPercent.Value, 0, 100) / 100f)
+            : (anyCharging ? 1.0f : 0.45f);
+
+        float innerX = 5.4f * s;
+        float innerY = 11.4f * s;
+        float innerMaxW = 17.2f * s;
+        float innerH = 9.2f * s;
+        float innerW = Math.Max(3.6f * s, innerMaxW * fillFraction);
+
+        using (Drawing.SolidBrush fillBrush = new(semanticColor))
+        using (Drawing2D.GraphicsPath fillPath = CreateRoundedRect(new Drawing.RectangleF(innerX, innerY, innerW, innerH), 1.6f * s))
+        {
+            g.FillPath(fillBrush, fillPath);
+        }
+
+        return bitmap;
+    }
+
     public static Drawing.Bitmap RenderDeviceBitmap(
         DeviceKind kind,
         int? batteryPercent,

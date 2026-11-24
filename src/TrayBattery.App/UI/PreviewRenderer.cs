@@ -63,7 +63,7 @@ public static class PreviewRenderer
         };
         flyoutHost.Children.Add(flyoutContent);
 
-        Border trayShowcase = BuildTrayIconShowcasePanel();
+        Border trayShowcase = BuildTrayIconShowcasePanel(sampleSnapshot.ActiveDevices);
         trayShowcase.Margin = new Thickness(20, 12, 0, 12);
         trayShowcase.VerticalAlignment = VerticalAlignment.Top;
 
@@ -142,7 +142,7 @@ public static class PreviewRenderer
         return DeviceStateAggregator.Aggregate(readings, initialState, nowUtc);
     }
 
-    private static Border BuildTrayIconShowcasePanel()
+    private static Border BuildTrayIconShowcasePanel(IReadOnlyList<DeviceStatusView> activeDevices)
     {
         SolidColorBrush surface = new(Color.FromRgb(0x18, 0x1B, 0x20));
         SolidColorBrush borderBrush = new(Color.FromRgb(0x30, 0x36, 0x3D));
@@ -151,11 +151,11 @@ public static class PreviewRenderer
         SolidColorBrush darkStripBg = new(Color.FromRgb(0x1E, 0x22, 0x28));
         SolidColorBrush lightStripBg = new(Color.FromRgb(0xED, 0xF1, 0xF5));
 
-        StackPanel panel = new() { Width = 330 };
+        StackPanel panel = new() { Width = 360 };
 
         panel.Children.Add(new TextBlock
         {
-            Text = "Ícones HiDPI na Bandeja",
+            Text = "Barra de Tarefas Horizontal (Win11)",
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
             FontSize = 14.5,
             FontWeight = FontWeights.SemiBold,
@@ -164,32 +164,32 @@ public static class PreviewRenderer
 
         panel.Children.Add(new TextBlock
         {
-            Text = "Renderização vetorial 32x32 em barra escura e clara",
+            Text = "Widget horizontal ao lado da bandeja + barra semântica",
             FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"),
             FontSize = 11.5,
             Margin = new Thickness(0, 2, 0, 14),
             Foreground = secondaryText
         });
 
+        // Simulated Windows 11 Dark Taskbar Strip with real TaskbarStripContent
+        panel.Children.Add(CreateStripHeader("Barra escura (Windows 11 Dark)", secondaryText));
+        panel.Children.Add(CreateHorizontalTaskbarMock(activeDevices, lightTaskbar: false, darkStripBg));
+
+        // Simulated Windows 11 Light Taskbar Strip with real TaskbarStripContent
+        panel.Children.Add(CreateStripHeader("Barra clara (Windows 11 Light)", secondaryText, topMargin: 12));
+        panel.Children.Add(CreateHorizontalTaskbarMock(activeDevices, lightTaskbar: true, lightStripBg));
+
+        // Anchor Tray Icon & Semantic States
         (string Label, string Detail, Func<bool, Drawing.Bitmap> Render)[] samples =
         [
-            ("Carregando", "Mouse 78% (#3B82F6)", light => TrayIconRenderer.RenderDeviceBitmap(DeviceKind.Mouse, 78, true, BatteryVisualState.ChargingBlue, 32, light)),
-            ("Carga alta", "Headset 94% (#22C55E)", light => TrayIconRenderer.RenderDeviceBitmap(DeviceKind.Headset, 94, false, BatteryVisualState.HighGreen, 32, light)),
-            ("Normal", "Teclado 52% (Neutro)", light => TrayIconRenderer.RenderDeviceBitmap(DeviceKind.Keyboard, 52, false, BatteryVisualState.NormalNeutral, 32, light)),
-            ("Crítico", "Headset 12% (#EF4444)", light => TrayIconRenderer.RenderDeviceBitmap(DeviceKind.Headset, 12, false, BatteryVisualState.CriticalRed, 32, light)),
-            ("Standby", "0 periféricos conectados", light => TrayIconRenderer.RenderStandbyBitmap(32, light))
+            ("Carregando", "Azul (#3B82F6) — precedência máxima", light => TrayIconRenderer.RenderAnchorBitmap(78, true, BatteryVisualState.ChargingBlue, 32, light)),
+            ("Carga alta", "Verde (#22C55E) — 90% a 100%", light => TrayIconRenderer.RenderAnchorBitmap(94, false, BatteryVisualState.HighGreen, 32, light)),
+            ("Normal", "Cinza neutro — 16% a 89%", light => TrayIconRenderer.RenderAnchorBitmap(52, false, BatteryVisualState.NormalNeutral, 32, light)),
+            ("Crítico", "Vermelho (#EF4444) — 0% a 15%", light => TrayIconRenderer.RenderAnchorBitmap(12, false, BatteryVisualState.CriticalRed, 32, light)),
+            ("Standby", "Ícone único na bandeja quando 0 conectados", light => TrayIconRenderer.RenderStandbyBitmap(32, light))
         ];
 
-        // Simulated Windows 11 Dark Taskbar Strip
-        panel.Children.Add(CreateStripHeader("Barra escura (Windows 11 Dark)", secondaryText));
-        panel.Children.Add(CreateTaskbarStrip(samples, lightTaskbar: false, darkStripBg));
-
-        // Simulated Windows 11 Light Taskbar Strip
-        panel.Children.Add(CreateStripHeader("Barra clara (Windows 11 Light)", secondaryText, topMargin: 12));
-        panel.Children.Add(CreateTaskbarStrip(samples, lightTaskbar: true, lightStripBg));
-
-        // Individual state breakdown rows with 40x40 zoomed previews
-        panel.Children.Add(CreateStripHeader("Estados semânticos", secondaryText, topMargin: 14));
+        panel.Children.Add(CreateStripHeader("Estados semânticos & ícone âncora na bandeja", secondaryText, topMargin: 14));
 
         foreach ((string label, string detail, Func<bool, Drawing.Bitmap> render) in samples)
         {
@@ -206,7 +206,7 @@ public static class PreviewRenderer
                 BorderBrush = borderBrush,
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(0, 0, 12, 0),
-                Child = CreateWpfImageFromBitmap(render(false), 32, 32)
+                Child = CreateWpfImageFromBitmap(render(false), 26, 26)
             };
 
             StackPanel meta = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -244,6 +244,35 @@ public static class PreviewRenderer
         };
     }
 
+    private static Border CreateHorizontalTaskbarMock(
+        IReadOnlyList<DeviceStatusView> activeDevices,
+        bool lightTaskbar,
+        Brush background)
+    {
+        TaskbarStripContent strip = new();
+        strip.UpdateDevices(activeDevices, lightTaskbar);
+
+        return new Border
+        {
+            Background = background,
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 6, 10, 6),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Child = new Grid
+            {
+                Children =
+                {
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Children = { strip }
+                    }
+                }
+            }
+        };
+    }
+
     private static TextBlock CreateStripHeader(string text, Brush foreground, double topMargin = 0)
     {
         return new TextBlock
@@ -254,36 +283,6 @@ public static class PreviewRenderer
             FontWeight = FontWeights.SemiBold,
             Foreground = foreground,
             Margin = new Thickness(0, topMargin, 0, 6)
-        };
-    }
-
-    private static Border CreateTaskbarStrip(
-        (string Label, string Detail, Func<bool, Drawing.Bitmap> Render)[] samples,
-        bool lightTaskbar,
-        Brush background)
-    {
-        StackPanel strip = new()
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-
-        foreach ((_, _, Func<bool, Drawing.Bitmap> render) in samples)
-        {
-            Border slot = new()
-            {
-                Padding = new Thickness(8, 6, 8, 6),
-                Child = CreateWpfImageFromBitmap(render(lightTaskbar), 24, 24)
-            };
-            strip.Children.Add(slot);
-        }
-
-        return new Border
-        {
-            Background = background,
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(8, 4, 8, 4),
-            Child = strip
         };
     }
 

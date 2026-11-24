@@ -74,7 +74,7 @@ public partial class FlyoutWindow : Window
         RenderSnapshot(snapshot, referenceUtc ?? DateTimeOffset.UtcNow);
     }
 
-    public void ToggleVisibility()
+    public void ToggleVisibility(Rect? anchorDipBounds = null)
     {
         if (IsVisible)
         {
@@ -87,10 +87,10 @@ public partial class FlyoutWindow : Window
             return;
         }
 
-        ShowAnchored();
+        ShowAnchored(anchorDipBounds);
     }
 
-    public void ShowAnchored()
+    public void ShowAnchored(Rect? anchorDipBounds = null)
     {
         if (_latestSnapshot is not null)
         {
@@ -98,11 +98,11 @@ public partial class FlyoutWindow : Window
         }
 
         UpdateLayout();
-        PositionAboveNotificationArea();
+        PositionAboveNotificationArea(anchorDipBounds);
         Show();
         Activate();
         Focus();
-        PositionAboveNotificationArea();
+        PositionAboveNotificationArea(anchorDipBounds);
     }
 
     public void HideFlyout()
@@ -185,7 +185,7 @@ public partial class FlyoutWindow : Window
         };
     }
 
-    private void PositionAboveNotificationArea()
+    private void PositionAboveNotificationArea(Rect? anchorDipBounds)
     {
         Forms.Screen screen = Forms.Screen.PrimaryScreen ?? Forms.Screen.AllScreens[0];
         Drawing.Rectangle workingArea = screen.WorkingArea;
@@ -207,11 +207,15 @@ public partial class FlyoutWindow : Window
             height = DesiredSize.Height;
         }
 
-        // Account for the 12px outer drop-shadow margin so the visible rounded card sits 12px from taskbar edges.
-        double targetLeft = workRight - width;
+        // Align centered above the clicked TaskbarStripWindow when available, clamped cleanly inside working area.
+        double targetLeft = anchorDipBounds.HasValue
+            ? anchorDipBounds.Value.Left + (anchorDipBounds.Value.Width / 2.0) - (width / 2.0)
+            : workRight - width;
+
+        double maxLeft = Math.Max(workLeft, workRight - width);
         double targetTop = workBottom - height;
 
-        Left = Math.Max(workLeft, targetLeft);
+        Left = Math.Clamp(targetLeft, workLeft, maxLeft);
         Top = Math.Max(workTop, targetTop);
     }
 

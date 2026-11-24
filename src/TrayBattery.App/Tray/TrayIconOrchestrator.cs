@@ -12,6 +12,7 @@ public interface ITrayIconSlot : IDisposable
     bool Visible { get; set; }
     void SetIcon(Drawing.Icon icon);
     void UpdateMenuTheme(bool appsUseLightTheme);
+    void ShowContextMenuAtCursor();
 }
 
 public interface ITrayIconSlotFactory
@@ -33,10 +34,12 @@ public sealed class TrayIconOrchestrator : IDisposable
 
     private readonly ITrayIconSlotFactory _slotFactory;
     private readonly TrayIconCallbacks _callbacks;
-    private readonly Dictionary<string, ManagedDeviceSlot> _deviceSlots = new(StringComparer.OrdinalIgnoreCase);
 
-    private ManagedStandbySlot? _standbySlot;
+    private ITrayIconSlot? _anchorSlot;
+    private AnchorIconKey? _lastIconKey;
     private bool _appsUseLightTheme;
+    private bool _isShowingStandby;
+    private int _activeDeviceCount;
     private bool _disposed;
 
     public TrayIconOrchestrator(
@@ -65,10 +68,9 @@ public sealed class TrayIconOrchestrator : IDisposable
             onExit);
     }
 
-    public int ActiveIconCount => _deviceSlots.Count;
-    public bool IsShowingStandby => _standbySlot is not null;
-
-    public IReadOnlyCollection<string> ActiveDeviceIds => _deviceSlots.Keys;
+    public int ActiveIconCount => _anchorSlot is not null ? 1 : 0;
+    public int ActiveDeviceCount => _activeDeviceCount;
+    public bool IsShowingStandby => _isShowingStandby;
 
     public void UpdateMenuTheme(bool appsUseLightTheme)
     {
@@ -78,13 +80,17 @@ public sealed class TrayIconOrchestrator : IDisposable
         }
 
         _appsUseLightTheme = appsUseLightTheme;
+        _anchorSlot?.UpdateMenuTheme(appsUseLightTheme);
+    }
 
-        foreach (ManagedDeviceSlot entry in _deviceSlots.Values)
+    public void ShowContextMenuAtCursor()
+    {
+        if (_disposed)
         {
-            entry.Slot.UpdateMenuTheme(appsUseLightTheme);
+            return;
         }
 
-        _standbySlot?.Slot.UpdateMenuTheme(appsUseLightTheme);
+        _anchorSlot?.ShowContextMenuAtCursor();
     }
 
     public void ApplySnapshot(
@@ -113,89 +119,48 @@ public sealed class TrayIconOrchestrator : IDisposable
             }
         }
 
+        _activeDeviceCount = visibleActive.Count;
+        _isShowingStandby = visibleActive.Count == 0;
+
+        AnchorIconKey nextKey;
+        string tooltip;
+
         if (visibleActive.Count == 0)
         {
-            ClearAllDeviceSlots();
-            EnsureStandbySlot(iconSizePx, lightTaskbar);
+            nextKey = new AnchorIconKey(IsStandby: true, LowestPercent: null, AnyCharging: false, BatteryVisualState.NormalNeutral, iconSizePx, lightTaskbar);
+            tooltip = StandbyTooltip;
+        }
+        else
+        {
+            (int? lowestPercent, bool anyCharging, BatteryVisualState urgentState) = SummarizeAnchorState(visibleActive);
+            nextKey = new AnchorIconKey(IsStandby: false, lowestPercent, anyCharging, urgentState, iconSizePx, lightTaskbar);
+            tooltip = FormatCombinedTooltip(visibleActive);
+        }
+
+        if (_anchorSlot is null)
+        {
+            _anchorSlot = _slotFactory.CreateSlot(_callbacks, _appsUseLightTheme);
+            _anchorSlot.SetIcon(RenderForKey(nextKey));
+            _anchorSlot.TooltipText = tooltip;
+            _anchorSlot.Visible = true;
+            _lastIconKey = nextKey;
             return;
         }
 
-        RemoveStandbySlot();
-
-        // Remove disconnected or newly hidden devices immediately.
-        List<string> staleIds = [];
-        foreach (string existingId in _deviceSlots.Keys)
+        if (_lastIconKey != nextKey)
         {
-            if (!activeIds.Contains(existingId))
-            {
-                staleIds.Add(existingId);
-            }
+            _anchorSlot.SetIcon(RenderForKey(nextKey));
+            _lastIconKey = nextKey;
         }
 
-        foreach (string staleId in staleIds)
+        if (!string.Equals(_anchorSlot.TooltipText, tooltip, StringComparison.Ordinal))
         {
-            if (_deviceSlots.Remove(staleId, out ManagedDeviceSlot? staleEntry))
-            {
-                staleEntry.Dispose();
-            }
+            _anchorSlot.TooltipText = tooltip;
         }
 
-        // Add or update each active device slot.
-        foreach (DeviceStatusView device in visibleActive)
+        if (!_anchorSlot.Visible)
         {
-            DeviceIconKey iconKey = new(
-                device.Kind,
-                device.BatteryPercent,
-                device.IsCharging,
-                device.VisualState,
-                iconSizePx,
-                lightTaskbar);
-
-            string tooltip = FormatTooltip(device);
-
-            if (!_deviceSlots.TryGetValue(device.DeviceId, out ManagedDeviceSlot? entry))
-            {
-                ITrayIconSlot slot = _slotFactory.CreateSlot(_callbacks, _appsUseLightTheme);
-                Drawing.Icon icon = TrayIconRenderer.RenderDeviceIcon(
-                    device.Kind,
-                    device.BatteryPercent,
-                    device.IsCharging,
-                    device.VisualState,
-                    iconSizePx,
-                    lightTaskbar);
-
-                slot.SetIcon(icon);
-                slot.TooltipText = tooltip;
-                slot.Visible = true;
-
-                _deviceSlots[device.DeviceId] = new ManagedDeviceSlot(slot, iconKey);
-            }
-            else
-            {
-                if (entry.LastKey != iconKey)
-                {
-                    Drawing.Icon icon = TrayIconRenderer.RenderDeviceIcon(
-                        device.Kind,
-                        device.BatteryPercent,
-                        device.IsCharging,
-                        device.VisualState,
-                        iconSizePx,
-                        lightTaskbar);
-
-                    entry.Slot.SetIcon(icon);
-                    entry.LastKey = iconKey;
-                }
-
-                if (!string.Equals(entry.Slot.TooltipText, tooltip, StringComparison.Ordinal))
-                {
-                    entry.Slot.TooltipText = tooltip;
-                }
-
-                if (!entry.Slot.Visible)
-                {
-                    entry.Slot.Visible = true;
-                }
-            }
+            _anchorSlot.Visible = true;
         }
     }
 
@@ -220,9 +185,87 @@ public sealed class TrayIconOrchestrator : IDisposable
         return TruncateNotifyIconText(full);
     }
 
+    public static string FormatCombinedTooltip(IReadOnlyList<DeviceStatusView> devices)
+    {
+        ArgumentNullException.ThrowIfNull(devices);
+        if (devices.Count == 0)
+        {
+            return StandbyTooltip;
+        }
+
+        if (devices.Count == 1)
+        {
+            return FormatTooltip(devices[0]);
+        }
+
+        List<string> parts = [];
+        foreach (DeviceStatusView d in devices)
+        {
+            string pct = d.BatteryPercent.HasValue ? $"{Math.Clamp(d.BatteryPercent.Value, 0, 100)}%" : "--";
+            string suffix = d.IsCharging ? " (Carregando)" : string.Empty;
+            parts.Add($"{d.DisplayName}: {pct}{suffix}");
+        }
+
+        return TruncateNotifyIconText(string.Join(" | ", parts));
+    }
+
+    private static (int? LowestPercent, bool AnyCharging, BatteryVisualState UrgentState) SummarizeAnchorState(
+        IReadOnlyList<DeviceStatusView> devices)
+    {
+        int? lowest = null;
+        bool anyCharging = false;
+        BatteryVisualState urgent = BatteryVisualState.HighGreen;
+        int bestPriority = -1;
+
+        foreach (DeviceStatusView d in devices)
+        {
+            if (d.BatteryPercent is int pct)
+            {
+                int clamped = Math.Clamp(pct, 0, 100);
+                lowest = lowest.HasValue ? Math.Min(lowest.Value, clamped) : clamped;
+            }
+
+            if (d.IsCharging)
+            {
+                anyCharging = true;
+            }
+
+            int priority = d.VisualState switch
+            {
+                BatteryVisualState.CriticalRed => 4,
+                BatteryVisualState.ChargingBlue => 3,
+                BatteryVisualState.NormalNeutral => 2,
+                BatteryVisualState.HighGreen => 1,
+                _ => 0
+            };
+
+            if (priority > bestPriority)
+            {
+                bestPriority = priority;
+                urgent = d.VisualState;
+            }
+        }
+
+        return (lowest, anyCharging, urgent);
+    }
+
+    private static Drawing.Icon RenderForKey(AnchorIconKey key)
+    {
+        if (key.IsStandby)
+        {
+            return TrayIconRenderer.RenderStandbyIcon(key.IconSizePx, key.LightTaskbar);
+        }
+
+        return TrayIconRenderer.RenderAnchorIcon(
+            key.LowestPercent,
+            key.AnyCharging,
+            key.UrgentState,
+            key.IconSizePx,
+            key.LightTaskbar);
+    }
+
     private static string TruncateNotifyIconText(string text)
     {
-        // Win32 NOTIFYICONDATAW szTip supports up to 127 characters (excluding null terminator).
         const int MaxLength = 127;
         if (text.Length <= MaxLength)
         {
@@ -230,53 +273,6 @@ public sealed class TrayIconOrchestrator : IDisposable
         }
 
         return string.Concat(text.AsSpan(0, MaxLength - 1), "…");
-    }
-
-    private void EnsureStandbySlot(int iconSizePx, bool lightTaskbar)
-    {
-        StandbyIconKey key = new(iconSizePx, lightTaskbar);
-
-        if (_standbySlot is null)
-        {
-            ITrayIconSlot slot = _slotFactory.CreateSlot(_callbacks, _appsUseLightTheme);
-            Drawing.Icon icon = TrayIconRenderer.RenderStandbyIcon(iconSizePx, lightTaskbar);
-            slot.SetIcon(icon);
-            slot.TooltipText = StandbyTooltip;
-            slot.Visible = true;
-            _standbySlot = new ManagedStandbySlot(slot, key);
-            return;
-        }
-
-        if (_standbySlot.LastKey != key)
-        {
-            Drawing.Icon icon = TrayIconRenderer.RenderStandbyIcon(iconSizePx, lightTaskbar);
-            _standbySlot.Slot.SetIcon(icon);
-            _standbySlot.LastKey = key;
-        }
-
-        if (!_standbySlot.Slot.Visible)
-        {
-            _standbySlot.Slot.Visible = true;
-        }
-    }
-
-    private void RemoveStandbySlot()
-    {
-        if (_standbySlot is not null)
-        {
-            _standbySlot.Dispose();
-            _standbySlot = null;
-        }
-    }
-
-    private void ClearAllDeviceSlots()
-    {
-        foreach (ManagedDeviceSlot entry in _deviceSlots.Values)
-        {
-            entry.Dispose();
-        }
-
-        _deviceSlots.Clear();
     }
 
     public void Dispose()
@@ -287,35 +283,18 @@ public sealed class TrayIconOrchestrator : IDisposable
         }
 
         _disposed = true;
-        ClearAllDeviceSlots();
-        RemoveStandbySlot();
+        _anchorSlot?.Dispose();
+        _anchorSlot = null;
+        _lastIconKey = null;
     }
 
-    private readonly record struct DeviceIconKey(
-        DeviceKind Kind,
-        int? BatteryPercent,
-        bool IsCharging,
-        BatteryVisualState VisualState,
+    private readonly record struct AnchorIconKey(
+        bool IsStandby,
+        int? LowestPercent,
+        bool AnyCharging,
+        BatteryVisualState UrgentState,
         int IconSizePx,
         bool LightTaskbar);
-
-    private readonly record struct StandbyIconKey(int IconSizePx, bool LightTaskbar);
-
-    private sealed class ManagedDeviceSlot(ITrayIconSlot slot, DeviceIconKey lastKey) : IDisposable
-    {
-        public ITrayIconSlot Slot { get; } = slot;
-        public DeviceIconKey LastKey { get; set; } = lastKey;
-
-        public void Dispose() => Slot.Dispose();
-    }
-
-    private sealed class ManagedStandbySlot(ITrayIconSlot slot, StandbyIconKey lastKey) : IDisposable
-    {
-        public ITrayIconSlot Slot { get; } = slot;
-        public StandbyIconKey LastKey { get; set; } = lastKey;
-
-        public void Dispose() => Slot.Dispose();
-    }
 }
 
 internal sealed class WinFormsTrayIconSlotFactory : ITrayIconSlotFactory
@@ -428,6 +407,17 @@ internal sealed class WinFormsTrayIconSlot : ITrayIconSlot
         {
             item.ForeColor = table.MenuForeColor;
         }
+    }
+
+    public void ShowContextMenuAtCursor()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _startupItem.Checked = _callbacks.IsStartupEnabled();
+        _menu.Show(Forms.Control.MousePosition);
     }
 
     private void OnNotifyIconMouseUp(object? sender, Forms.MouseEventArgs e)
