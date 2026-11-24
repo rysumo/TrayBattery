@@ -43,7 +43,7 @@ public sealed class BluetoothClassicProviderTests
             // Offline cached Lenovo thinkplus XT80: parent DEV_<MAC> has IsConnected = false,
             // while Windows keeps stale Present=true, IsConnected=true, Battery=80 on Hands-Free AG child!
             new(
-                InstanceId: @"BTHENUM\DEV_0013D63946CE\8&1EB5438D&0&BLUETOOTHDEVICE_0013D63946CE",
+                InstanceId: @"BTHENUM\DEV_BB22CC33DD44\8&1EB5438D&0&BLUETOOTHDEVICE_BB22CC33DD44",
                 FriendlyName: "Lenovo thinkplus XT80",
                 Name: "Lenovo thinkplus XT80",
                 DeviceDescription: "Bluetooth Device",
@@ -52,11 +52,11 @@ public sealed class BluetoothClassicProviderTests
                 IsPresent: true,
                 IsConnected: false,
                 BatteryPercent: null,
-                BluetoothAddress: "0013D63946CE",
+                BluetoothAddress: "BB22CC33DD44",
                 ClassOfDevice: 0x240404u,
                 ContainerId: null),
             new(
-                InstanceId: @"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_VID&000102B0_PID&0000\8&1EB5438D&0&0013D63946CE_C00000000",
+                InstanceId: @"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_VID&000102B0_PID&0000\8&1EB5438D&0&BB22CC33DD44_C00000000",
                 FriendlyName: "Lenovo thinkplus XT80 Hands-Free AG",
                 Name: "Lenovo thinkplus XT80 Hands-Free AG",
                 DeviceDescription: "Bluetooth Hands-Free Audio Device",
@@ -71,7 +71,7 @@ public sealed class BluetoothClassicProviderTests
 
             // Offline cached Redmi AirDots_R with NO parent DEV_<MAC> node present at all -> MUST be offline
             new(
-                InstanceId: @"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_VID&0001005D_PID&223B\8&1EB5438D&0&E8ECA3A90762_C00000000",
+                InstanceId: @"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_VID&0001005D_PID&223B\8&1EB5438D&0&CC33DD44EE55_C00000000",
                 FriendlyName: "Redmi AirDots_R Hands-Free AG",
                 Name: "Redmi AirDots_R Hands-Free AG",
                 DeviceDescription: "Bluetooth Hands-Free Audio Device",
@@ -102,14 +102,14 @@ public sealed class BluetoothClassicProviderTests
         Assert.False(redmiBuds.IsCharging);
         Assert.Equal(FixedNow, redmiBuds.ObservedAtUtc);
 
-        DeviceReading lenovoXt80 = Assert.Single(readings, r => r.DeviceId == "bt:0013D63946CE");
+        DeviceReading lenovoXt80 = Assert.Single(readings, r => r.DeviceId == "bt:BB22CC33DD44");
         Assert.Equal("Lenovo thinkplus XT80", lenovoXt80.RawName);
         Assert.Equal(DeviceKind.Headset, lenovoXt80.Kind);
         Assert.False(lenovoXt80.IsConnected);
         Assert.Equal(80, lenovoXt80.BatteryPercent);
         Assert.False(lenovoXt80.IsCharging);
 
-        DeviceReading airDots = Assert.Single(readings, r => r.DeviceId == "bt:E8ECA3A90762");
+        DeviceReading airDots = Assert.Single(readings, r => r.DeviceId == "bt:CC33DD44EE55");
         Assert.False(airDots.IsConnected);
         Assert.Equal(90, airDots.BatteryPercent);
         Assert.Equal(DeviceKind.Headset, airDots.Kind);

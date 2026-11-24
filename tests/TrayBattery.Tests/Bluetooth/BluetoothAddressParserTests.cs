@@ -7,12 +7,12 @@ public sealed class BluetoothAddressParserTests
     [Fact]
     public void TryExtractFromBthenumParent_ValidParentId_ReturnsUppercaseMac()
     {
-        const string instanceId = @"BTHENUM\DEV_e8eca3a90762\8&1EB5438D&0&BLUETOOTHDEVICE_E8ECA3A90762";
+        const string instanceId = @"BTHENUM\DEV_cc33dd44ee55\8&1EB5438D&0&BLUETOOTHDEVICE_CC33DD44EE55";
 
         bool extracted = BluetoothAddressParser.TryExtractFromBthenumParent(instanceId, out string mac);
 
         Assert.True(extracted);
-        Assert.Equal("E8ECA3A90762", mac);
+        Assert.Equal("CC33DD44EE55", mac);
         Assert.True(BluetoothAddressParser.IsBthenumParentDeviceNode(instanceId));
     }
 
@@ -56,7 +56,7 @@ public sealed class BluetoothAddressParserTests
     [Theory]
     [InlineData("aa:bb:cc:dd:ee:ff", "AABBCCDDEEFF")]
     [InlineData("11-22-33-44-55-66", "112233445566")]
-    [InlineData("e8eca3a90762", "E8ECA3A90762")]
+    [InlineData("cc33dd44ee55", "CC33DD44EE55")]
     public void TryNormalizeAddress_ValidFormats_NormalizesTo12HexUpper(string input, string expected)
     {
         bool ok = BluetoothAddressParser.TryNormalizeAddress(input, out string normalized);
@@ -84,10 +84,10 @@ public sealed class BluetoothAddressParserTests
     [Fact]
     public void TryFormatFromUInt64_ValidAddress_Returns12HexUpper()
     {
-        bool ok = BluetoothAddressParser.TryFormatFromUInt64(0x0013D63946CEUL, out string mac);
+        bool ok = BluetoothAddressParser.TryFormatFromUInt64(0xBB22CC33DD44UL, out string mac);
 
         Assert.True(ok);
-        Assert.Equal("0013D63946CE", mac);
+        Assert.Equal("BB22CC33DD44", mac);
     }
 
     [Theory]
