@@ -5,17 +5,18 @@ using TrayBattery.Core.Services;
 
 namespace TrayBattery.Infrastructure.Hid;
 
-public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
+public sealed class AttackSharkX11Provider : IReactiveDeviceBatteryProvider, IDisposable
 {
     public const string CanonicalDeviceId = "atk-x11:primary";
     public const string CanonicalRawName = "Attack Shark X11";
 
     private static readonly TimeSpan ProbeCooldown = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan InitialPacketWait = TimeSpan.FromMilliseconds(120);
+    private static readonly TimeSpan DefaultInitialPacketWait = TimeSpan.FromMilliseconds(120);
 
     private readonly IHidDeviceEnumerator _enumerator;
     private readonly IHidSessionFactory _sessionFactory;
     private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _initialPacketWait;
 
     private readonly object _sync = new();
     private readonly Dictionary<string, ListenerEntry> _listeners = new(StringComparer.OrdinalIgnoreCase);
@@ -26,19 +27,23 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
     private DateTimeOffset _lastProbeUtc;
     private bool _disposed;
 
+    public event EventHandler? ReadingsChanged;
+
     public AttackSharkX11Provider()
-        : this(Win32HidEnumerator.Instance, Win32HidSessionFactory.Instance, TimeProvider.System)
+        : this(Win32HidEnumerator.Instance, Win32HidSessionFactory.Instance, TimeProvider.System, DefaultInitialPacketWait)
     {
     }
 
     public AttackSharkX11Provider(
         IHidDeviceEnumerator enumerator,
         IHidSessionFactory sessionFactory,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        TimeSpan? initialPacketWait = null)
     {
         _enumerator = enumerator ?? throw new ArgumentNullException(nameof(enumerator));
         _sessionFactory = sessionFactory ?? throw new ArgumentNullException(nameof(sessionFactory));
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _initialPacketWait = initialPacketWait ?? DefaultInitialPacketWait;
     }
 
     public string ProviderName => "AttackSharkX11";
@@ -103,11 +108,11 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
 
         // Give a freshly opened overlapped listener a brief window to receive an initial status frame
         // without blocking or interfering with normal polling responsiveness.
-        if (newlyStartedListener && !HasCachedBattery())
+        if (newlyStartedListener && !HasCachedBattery() && _initialPacketWait > TimeSpan.Zero)
         {
             try
             {
-                await Task.Delay(InitialPacketWait, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(_initialPacketWait, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -179,7 +184,7 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
             List<string> staleKeys = [];
             foreach ((string path, ListenerEntry entry) in _listeners)
             {
-                if (!activePaths.Contains(path) || entry.LoopTask.IsCompleted)
+                if (!activePaths.Contains(path) || (entry.HasReadLoop && entry.LoopTask.IsCompleted))
                 {
                     staleKeys.Add(path);
                     toDispose.Add(entry);
@@ -212,10 +217,19 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
                     continue;
                 }
 
+                // Only start an overlapped interrupt-IN reader on collections that actually declare
+                // input reports (e.g. MI_02&Col03 UP=0x000A In=5). Feature-only collections like
+                // MI_02&Col04 (UP=0x000B In=0 Feat=64) must not spawn a failing read loop.
+                bool hasInputReadLoop = device.InputReportByteLength >= 5;
                 CancellationTokenSource cts = new();
-                Task loopTask = Task.Run(() => RunReadLoopAsync(session, cts.Token), CancellationToken.None);
-                _listeners[device.DevicePath] = new ListenerEntry(session, cts, loopTask);
-                startedAny = true;
+                Task loopTask = hasInputReadLoop
+                    ? Task.Run(() => RunReadLoopAsync(session, cts.Token), CancellationToken.None)
+                    : Task.CompletedTask;
+                _listeners[device.DevicePath] = new ListenerEntry(session, cts, loopTask, hasInputReadLoop);
+                if (hasInputReadLoop)
+                {
+                    startedAny = true;
+                }
             }
         }
 
@@ -315,7 +329,7 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
             return false;
         }
 
-        return TryConsumeTelemetryPacket(buffer);
+        return TryConsumeTelemetryPacket(buffer, notifySubscribers: false);
     }
 
     private bool TryProbeInputReport(IHidReportSession session, byte reportId, byte[] buffer)
@@ -326,12 +340,14 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
             return false;
         }
 
-        return TryConsumeTelemetryPacket(buffer);
+        return TryConsumeTelemetryPacket(buffer, notifySubscribers: false);
     }
 
     private async Task RunReadLoopAsync(IHidReportSession session, CancellationToken cancellationToken)
     {
-        int readLength = Math.Max(64, (int)session.Device.InputReportByteLength);
+        int readLength = session.Device.InputReportByteLength > 0
+            ? session.Device.InputReportByteLength
+            : 64;
         byte[] buffer = new byte[readLength];
 
         try
@@ -344,7 +360,7 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
                     break;
                 }
 
-                TryConsumeTelemetryPacket(buffer.AsSpan(0, bytesRead));
+                TryConsumeTelemetryPacket(buffer.AsSpan(0, bytesRead), notifySubscribers: true);
             }
         }
         catch (OperationCanceledException)
@@ -361,23 +377,38 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
         }
     }
 
-    private bool TryConsumeTelemetryPacket(ReadOnlySpan<byte> report)
+    private bool TryConsumeTelemetryPacket(ReadOnlySpan<byte> report, bool notifySubscribers)
     {
         if (!AttackSharkPacketParser.TryParseBatteryReport(report, out int batteryPercent, out bool? isCharging))
         {
             return false;
         }
 
+        int clampedPercent = Math.Clamp(batteryPercent, 0, 100);
         DateTimeOffset nowUtc = _timeProvider.GetUtcNow();
+        bool stateChanged;
+        bool shouldNotify;
+
         lock (_sync)
         {
-            _cachedBatteryPercent = Math.Clamp(batteryPercent, 0, 100);
-            if (isCharging.HasValue)
-            {
-                _cachedWirelessCharging = isCharging.Value;
-            }
-
+            bool? nextCharging = isCharging.HasValue ? isCharging.Value : _cachedWirelessCharging;
+            stateChanged = _cachedBatteryPercent != clampedPercent || _cachedWirelessCharging != nextCharging;
+            _cachedBatteryPercent = clampedPercent;
+            _cachedWirelessCharging = nextCharging;
             _lastTelemetryUtc = nowUtc;
+            shouldNotify = notifySubscribers && stateChanged && !_disposed;
+        }
+
+        if (shouldNotify)
+        {
+            try
+            {
+                ReadingsChanged?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine($"[TrayBattery.Hid] ReadingsChanged subscriber failed: {ex.Message}");
+            }
         }
 
         return true;
@@ -444,16 +475,22 @@ public sealed class AttackSharkX11Provider : IDeviceBatteryProvider, IDisposable
     {
         private int _disposed;
 
-        public ListenerEntry(IHidReportSession session, CancellationTokenSource cts, Task loopTask)
+        public ListenerEntry(
+            IHidReportSession session,
+            CancellationTokenSource cts,
+            Task loopTask,
+            bool hasReadLoop)
         {
             Session = session;
             Cts = cts;
             LoopTask = loopTask;
+            HasReadLoop = hasReadLoop;
         }
 
         public IHidReportSession Session { get; }
         public CancellationTokenSource Cts { get; }
         public Task LoopTask { get; }
+        public bool HasReadLoop { get; }
 
         public void Dispose()
         {

@@ -250,7 +250,9 @@ public sealed class Win32HidSessionFactory : IHidSessionFactory
 
         try
         {
-            int bufferSize = Math.Max(64, (int)device.InputReportByteLength);
+            int bufferSize = device.InputReportByteLength > 0
+                ? device.InputReportByteLength
+                : 64;
             FileAccess streamAccess = requestWriteAccess ? FileAccess.ReadWrite : FileAccess.Read;
             FileStream stream = new(handle, streamAccess, bufferSize, isAsync: true);
             return new Win32HidReportSession(device, handle, stream, canWrite: requestWriteAccess);

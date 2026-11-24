@@ -152,6 +152,38 @@ public sealed class TrayIconOrchestratorAndCoordinatorTests
         Assert.True(tracking.DisposeCalled);
     }
 
+    [Fact]
+    public async Task HardwareEventMonitor_NotifyProviderTelemetryChanged_CoalescesBurstAndFiresQuickly()
+    {
+        using HardwareEventMonitor monitor = new(
+            pollInterval: TimeSpan.FromMinutes(10),
+            debounceDelay: TimeSpan.FromSeconds(5),
+            telemetryDebounceDelay: TimeSpan.FromMilliseconds(40));
+
+        List<string> reasons = [];
+        TaskCompletionSource<string> fired = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        monitor.RefreshRequested += (_, reason) =>
+        {
+            lock (reasons)
+            {
+                reasons.Add(reason);
+            }
+
+            fired.TrySetResult(reason);
+        };
+
+        // Simulate rapid back-to-back X11 startup frames (e.g. 100% spike followed by actual 69%).
+        monitor.NotifyProviderTelemetryChanged("AttackSharkX11");
+        monitor.NotifyProviderTelemetryChanged("AttackSharkX11");
+        monitor.NotifyProviderTelemetryChanged("AttackSharkX11");
+
+        string receivedReason = await fired.Task.WaitAsync(TimeSpan.FromMilliseconds(250));
+        await Task.Delay(70);
+
+        Assert.Equal("telemetry-AttackSharkX11", receivedReason);
+        Assert.Single(reasons);
+    }
+
     private static DeviceStatusView CreateActiveView(
         string id,
         string name,

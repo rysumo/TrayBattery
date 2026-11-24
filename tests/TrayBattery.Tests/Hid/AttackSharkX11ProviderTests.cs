@@ -206,6 +206,93 @@ public sealed class AttackSharkX11ProviderTests
         Assert.Empty(await provider.QueryDevicesAsync());
     }
 
+    [Fact]
+    public async Task RunReadLoop_OnCol03EventsInterface_RaisesReadingsChangedOnTransitionsAndIgnoresDuplicates()
+    {
+        // Exact live hardware descriptors for Attack Shark X11 2.4GHz receiver (1D57:FA60):
+        // Col03 (UP=0x000A, In=5) is the interrupt-IN Events Interface;
+        // Col04 (UP=0x000B, In=0, Feat=64) is the feature-only Commands Interface.
+        HidDeviceInfo col03Events = new(
+            @"\\?\hid#vid_1d57&pid_fa60&mi_02&col03#events",
+            0x1D57, 0xFA60, 0x1113,
+            UsagePage: 0x000A, Usage: 0x0000,
+            InputReportByteLength: 5, OutputReportByteLength: 0, FeatureReportByteLength: 0,
+            ProductName: "2.4G Wireless Receiver", ManufacturerName: "Attack Shark", SerialNumber: null);
+
+        HidDeviceInfo col04Commands = new(
+            @"\\?\hid#vid_1d57&pid_fa60&mi_02&col04#commands",
+            0x1D57, 0xFA60, 0x1113,
+            UsagePage: 0x000B, Usage: 0x0000,
+            InputReportByteLength: 0, OutputReportByteLength: 0, FeatureReportByteLength: 64,
+            ProductName: "2.4G Wireless Receiver", ManufacturerName: "Attack Shark", SerialNumber: null);
+
+        FakeHidEnumerator enumerator = new([col04Commands, col03Events]);
+        FakeHidSessionFactory factory = new();
+        FakeHidSession eventsSession = factory.RegisterSession(col03Events.DevicePath);
+        FakeHidSession commandsSession = factory.RegisterSession(col04Commands.DevicePath);
+
+        int notificationCount = 0;
+        TaskCompletionSource<int> signal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using AttackSharkX11Provider provider = new(
+            enumerator,
+            factory,
+            new FixedTimeProvider(BaseUtc),
+            initialPacketWait: TimeSpan.FromMilliseconds(10));
+
+        provider.ReadingsChanged += (_, _) =>
+        {
+            int count = Interlocked.Increment(ref notificationCount);
+            signal.TrySetResult(count);
+        };
+
+        // Initial poll while mouse is still asleep: BatteryPercent is null, Col04 never starts a read loop.
+        IReadOnlyList<DeviceReading> initial = await provider.QueryDevicesAsync();
+        Assert.Null(Assert.Single(initial).BatteryPercent);
+        Assert.Equal(0, commandsSession.ReadCalls);
+
+        // Second poll must NOT churn/reopen Col04 even though it has no input read loop.
+        int opensBefore = factory.OpenedDevices.Count;
+        await provider.QueryDevicesAsync();
+        Assert.Equal(opensBefore, factory.OpenedDevices.Count);
+        Assert.False(commandsSession.IsDisposed);
+
+        // Mouse wakes up and sends 5-byte event packet: 03 55 40 01 45 (69%).
+        eventsSession.EnqueueInputReport([0x03, 0x55, 0x40, 0x01, 0x45]);
+        int firstCount = await signal.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, firstCount);
+        Assert.Equal(5, eventsSession.LastReadBufferLength);
+
+        DeviceReading awakeReading = Assert.Single(await provider.QueryDevicesAsync());
+        Assert.Equal(69, awakeReading.BatteryPercent);
+        Assert.False(awakeReading.IsCharging);
+
+        // Duplicate identical heartbeat must NOT trigger redundant UI refresh notifications.
+        eventsSession.EnqueueInputReport([0x03, 0x55, 0x40, 0x01, 0x45]);
+        await Task.Delay(50);
+        Assert.Equal(1, Volatile.Read(ref notificationCount));
+
+        // Mouse docked / charging in progress: 03 55 40 03 45 (69%, IsCharging=true).
+        signal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        eventsSession.EnqueueInputReport([0x03, 0x55, 0x40, 0x03, 0x45]);
+        int secondCount = await signal.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(2, secondCount);
+
+        DeviceReading chargingReading = Assert.Single(await provider.QueryDevicesAsync());
+        Assert.Equal(69, chargingReading.BatteryPercent);
+        Assert.True(chargingReading.IsCharging);
+
+        // Charging completes: 03 55 40 02 64 (100%, IsCharging=false).
+        signal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        eventsSession.EnqueueInputReport([0x03, 0x55, 0x40, 0x02, 0x64]);
+        int thirdCount = await signal.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(3, thirdCount);
+
+        DeviceReading fullReading = Assert.Single(await provider.QueryDevicesAsync());
+        Assert.Equal(100, fullReading.BatteryPercent);
+        Assert.False(fullReading.IsCharging);
+    }
+
     private static HidDeviceInfo CreateDevice(ushort vid, ushort pid, ushort usagePage, ushort usage, string path) =>
         new(
             path,
@@ -267,6 +354,8 @@ public sealed class AttackSharkX11ProviderTests
         public Dictionary<byte, byte[]> FeatureReports { get; } = [];
         public Dictionary<byte, byte[]> InputReports { get; } = [];
         public bool IsDisposed { get; private set; }
+        public int ReadCalls { get; private set; }
+        public int LastReadBufferLength { get; private set; }
 
         public void BindDevice(HidDeviceInfo device) => Device = device;
 
@@ -274,6 +363,8 @@ public sealed class AttackSharkX11ProviderTests
 
         public async ValueTask<int> ReadInputReportAsync(Memory<byte> buffer, CancellationToken cancellationToken)
         {
+            ReadCalls++;
+            LastReadBufferLength = buffer.Length;
             byte[] next = await _channel.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
             int length = Math.Min(next.Length, buffer.Length);
             next.AsSpan(0, length).CopyTo(buffer.Span);

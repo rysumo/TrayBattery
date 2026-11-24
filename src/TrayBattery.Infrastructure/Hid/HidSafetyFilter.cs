@@ -19,6 +19,9 @@ public static class HidSafetyFilter
     public const ushort UsagePageConsumer = 0x000C;
     public const ushort UsageConsumerControl = 0x0001;
 
+    public const ushort UsagePageAttackSharkEvents = 0x000A;
+    public const ushort UsagePageAttackSharkCommands = 0x000B;
+
     public const ushort UsagePagePowerDevice = 0x0084;
     public const ushort UsagePageBatterySystem = 0x0085;
     public const ushort UsagePageVendorDefinedStart = 0xFF00;
@@ -131,6 +134,10 @@ public static class HidSafetyFilter
         if (device.UsagePage >= UsagePageVendorDefinedStart)
         {
             score += 100;
+        }
+        else if (device.UsagePage == UsagePageAttackSharkEvents && device.InputReportByteLength >= 5)
+        {
+            score += 60;
         }
 
         if (device.DevicePath.Contains("MI_02", StringComparison.OrdinalIgnoreCase))

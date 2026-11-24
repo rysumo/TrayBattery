@@ -13,6 +13,7 @@ public sealed class HardwareEventMonitor : IDisposable
 
     private readonly TimeSpan _pollInterval;
     private readonly TimeSpan _debounceDelay;
+    private readonly TimeSpan _telemetryDebounceDelay;
     private readonly CancellationTokenSource _cts = new();
     private readonly Lock _debounceLock = new();
 
@@ -23,10 +24,12 @@ public sealed class HardwareEventMonitor : IDisposable
 
     public HardwareEventMonitor(
         TimeSpan? pollInterval = null,
-        TimeSpan? debounceDelay = null)
+        TimeSpan? debounceDelay = null,
+        TimeSpan? telemetryDebounceDelay = null)
     {
         _pollInterval = pollInterval ?? TimeSpan.FromSeconds(60);
         _debounceDelay = debounceDelay ?? TimeSpan.FromMilliseconds(450);
+        _telemetryDebounceDelay = telemetryDebounceDelay ?? TimeSpan.FromMilliseconds(120);
     }
 
     public event EventHandler<string>? RefreshRequested;
@@ -53,6 +56,17 @@ public sealed class HardwareEventMonitor : IDisposable
         }
 
         RefreshRequested?.Invoke(this, reason);
+    }
+
+    public void NotifyProviderTelemetryChanged(string providerName)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        string safeName = string.IsNullOrWhiteSpace(providerName) ? "reactive" : providerName.Trim();
+        ScheduleDebouncedRefresh($"telemetry-{safeName}", _telemetryDebounceDelay);
     }
 
     private void CreateMessageWindow()
@@ -96,8 +110,9 @@ public sealed class HardwareEventMonitor : IDisposable
         }
     }
 
-    private void ScheduleDebouncedRefresh(string reason)
+    private void ScheduleDebouncedRefresh(string reason, TimeSpan? delayOverride = null)
     {
+        TimeSpan delay = delayOverride ?? _debounceDelay;
         CancellationToken token;
         lock (_debounceLock)
         {
@@ -116,7 +131,7 @@ public sealed class HardwareEventMonitor : IDisposable
         {
             try
             {
-                await Task.Delay(_debounceDelay, token).ConfigureAwait(false);
+                await Task.Delay(delay, token).ConfigureAwait(false);
                 if (!token.IsCancellationRequested && !_disposed)
                 {
                     RefreshRequested?.Invoke(this, reason);

@@ -114,7 +114,21 @@ public partial class App : Application
         {
             _ = Dispatcher.InvokeAsync(async () => await RefreshNowAsync());
         };
+        foreach (IDeviceBatteryProvider provider in _providers)
+        {
+            if (provider is IReactiveDeviceBatteryProvider reactive)
+            {
+                reactive.ReadingsChanged += OnProviderReadingsChanged;
+            }
+        }
+
         _hardwareMonitor.Start();
+    }
+
+    private void OnProviderReadingsChanged(object? sender, EventArgs e)
+    {
+        string providerName = (sender as IDeviceBatteryProvider)?.ProviderName ?? "reactive";
+        _hardwareMonitor?.NotifyProviderTelemetryChanged(providerName);
     }
 
     private async Task RefreshNowAsync()
@@ -373,6 +387,14 @@ public partial class App : Application
             _coordinator.StateUpdated -= OnCoordinatorStateUpdated;
             _coordinator.Dispose();
             _coordinator = null;
+        }
+
+        foreach (IDeviceBatteryProvider provider in _providers)
+        {
+            if (provider is IReactiveDeviceBatteryProvider reactive)
+            {
+                reactive.ReadingsChanged -= OnProviderReadingsChanged;
+            }
         }
 
         ProviderCatalog.DisposeProviders(_providers);
