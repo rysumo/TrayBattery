@@ -66,4 +66,17 @@ public sealed class TaskbarPlacementTests
         Assert.False(TaskbarPlacementCalculator.Calculate(normalEnv with { IsTaskbarVisible = false }, 2, 120, 34).ShouldShow);
         Assert.False(TaskbarPlacementCalculator.Calculate(normalEnv with { TaskbarRect = new PixelRect(0, 1079, 1920, 1080) }, 2, 120, 34).ShouldShow);
     }
+
+    [Fact]
+    public void IsRectCoveringMonitor_DistinguishesMaximizedWindowFromTrueFullscreen()
+    {
+        PixelRect monitor = new(0, 0, 1920, 1080);
+        PixelRect maximizedWithTaskbar = new(-8, -8, 1928, 1040);
+        PixelRect borderlessFullscreen = new(0, 0, 1920, 1080);
+
+        Assert.False(Win32TaskbarProbe.IsRectCoveringMonitor(maximizedWithTaskbar, monitor));
+        Assert.True(Win32TaskbarProbe.IsRectCoveringMonitor(borderlessFullscreen, monitor));
+        Assert.False(Win32TaskbarProbe.IsWindowAbove(nint.Zero, nint.Zero));
+        Assert.False(Win32TaskbarProbe.IsWindowAbove(new nint(123), new nint(123)));
+    }
 }

@@ -29,7 +29,7 @@ public static class TaskbarPlacementCalculator
 {
     private const double GapFromTrayDip = 8.0;
     private const double MinLeftMarginDip = 56.0;
-    private const double FallbackTrayWidthDip = 220.0;
+    private const double FallbackTrayWidthDip = 310.0;
 
     public static TaskbarPlacementResult Calculate(
         TaskbarEnvironmentSnapshot env,
@@ -110,22 +110,13 @@ public static partial class Win32TaskbarProbe
     private const int GwlExStyle = -20;
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
+    private const int DwmwaCloaked = 14;
+    private const uint GwHwndPrev = 3;
 
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoActivate = 0x0010;
     private static readonly nint HwndTopMost = new(-1);
-
-    private enum QueryUserNotificationState
-    {
-        NotPresent = 1,
-        Busy = 2,
-        RunningD3DFullScreen = 3,
-        PresentationMode = 4,
-        AcceptsNotifications = 5,
-        QuietTime = 6,
-        App = 7
-    }
 
     public static void ApplyNonActivatingToolWindowStyle(nint hwnd)
     {
@@ -152,7 +143,7 @@ public static partial class Win32TaskbarProbe
         _ = SetWindowPos(hwnd, HwndTopMost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
     }
 
-    public static TaskbarEnvironmentSnapshot CaptureEnvironment(double fallbackDpiScale)
+    public static TaskbarEnvironmentSnapshot CaptureEnvironment(double fallbackDpiScale, nint ownHwnd = 0)
     {
         nint shellTrayHwnd = FindWindowW("Shell_TrayWnd", null);
         if (shellTrayHwnd == nint.Zero)
@@ -180,11 +171,11 @@ public static partial class Win32TaskbarProbe
         }
 
         PixelRect monitorRect = taskbarRect;
-        nint monitor = MonitorFromWindow(shellTrayHwnd, MonitorDefaultToNearest);
-        if (monitor != nint.Zero)
+        nint taskbarMonitor = MonitorFromWindow(shellTrayHwnd, MonitorDefaultToNearest);
+        if (taskbarMonitor != nint.Zero)
         {
             MonitorInfo info = new() { cbSize = Marshal.SizeOf<MonitorInfo>() };
-            if (GetMonitorInfoW(monitor, ref info))
+            if (GetMonitorInfoW(taskbarMonitor, ref info))
             {
                 monitorRect = ToPixelRect(info.rcMonitor);
             }
@@ -197,7 +188,7 @@ public static partial class Win32TaskbarProbe
             dpiScale = dpi / 96.0;
         }
 
-        bool isFullscreen = IsFullscreenBlockingTaskbar(shellTrayHwnd, monitorRect);
+        bool isFullscreen = IsFullscreenBlockingTaskbar(shellTrayHwnd, ownHwnd, taskbarMonitor, monitorRect);
         return new TaskbarEnvironmentSnapshot(
             taskbarRect,
             trayNotifyRect,
@@ -232,32 +223,55 @@ public static partial class Win32TaskbarProbe
             IsFullscreenActive: false);
     }
 
-    private static bool IsFullscreenBlockingTaskbar(nint shellTrayHwnd, PixelRect monitorRect)
+    private static bool IsFullscreenBlockingTaskbar(
+        nint shellTrayHwnd,
+        nint ownHwnd,
+        nint taskbarMonitor,
+        PixelRect monitorRect)
     {
-        if (SHQueryUserNotificationState(out QueryUserNotificationState state) == 0 &&
-            state is QueryUserNotificationState.Busy
-                or QueryUserNotificationState.RunningD3DFullScreen
-                or QueryUserNotificationState.PresentationMode)
-        {
-            return true;
-        }
-
         if (monitorRect.IsEmpty)
         {
             return false;
         }
 
         nint fgHwnd = GetForegroundWindow();
-        if (fgHwnd == nint.Zero || fgHwnd == shellTrayHwnd)
+        if (fgHwnd == nint.Zero ||
+            fgHwnd == shellTrayHwnd ||
+            (ownHwnd != nint.Zero && fgHwnd == ownHwnd) ||
+            !IsWindowVisible(fgHwnd) ||
+            IsIconic(fgHwnd))
         {
             return false;
         }
 
-        // Ignore desktop Progman / WorkerW windows so desktop wallpaper clicks never hide the taskbar strip.
-        string? className = GetWindowClassName(fgHwnd);
-        if (className is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
+        // Ignore cloaked UWP background windows (e.g. TextInputHost / Settings background hosts).
+        if (DwmGetWindowAttribute(fgHwnd, DwmwaCloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0)
         {
             return false;
+        }
+
+        // Ignore desktop / shell windows so clicking wallpaper or taskbar never hides the strip.
+        string? className = GetWindowClassName(fgHwnd);
+        if (className is "Progman"
+            or "WorkerW"
+            or "Shell_TrayWnd"
+            or "Shell_SecondaryTrayWnd"
+            or "NotifyIconOverflowWindow"
+            or "TopLevelWindowForOverflowXamlIsland"
+            or "ForegroundStaging"
+            or "Windows.UI.Core.CoreWindow")
+        {
+            return false;
+        }
+
+        // Only hide if the foreground window is actually on the taskbar's monitor.
+        if (taskbarMonitor != nint.Zero)
+        {
+            nint fgMonitor = MonitorFromWindow(fgHwnd, MonitorDefaultToNearest);
+            if (fgMonitor != nint.Zero && fgMonitor != taskbarMonitor)
+            {
+                return false;
+            }
         }
 
         if (!GetWindowRect(fgHwnd, out NativeRect rawFg))
@@ -266,10 +280,49 @@ public static partial class Win32TaskbarProbe
         }
 
         PixelRect fgRect = ToPixelRect(rawFg);
-        return fgRect.Left <= monitorRect.Left &&
-               fgRect.Top <= monitorRect.Top &&
-               fgRect.Right >= monitorRect.Right &&
-               fgRect.Bottom >= monitorRect.Bottom;
+        if (!IsRectCoveringMonitor(fgRect, monitorRect))
+        {
+            return false;
+        }
+
+        // Only treat as fullscreen-occluding if the foreground window is actually ABOVE Shell_TrayWnd in Z-order.
+        // Apps like borderless Roblox often report 0,0->1920,1080 while the Windows 11 taskbar remains on top.
+        return IsWindowAbove(fgHwnd, shellTrayHwnd);
+    }
+
+    public static bool IsWindowAbove(nint candidateAbove, nint referenceBelow)
+    {
+        if (candidateAbove == nint.Zero || referenceBelow == nint.Zero || candidateAbove == referenceBelow)
+        {
+            return false;
+        }
+
+        nint cursor = GetWindow(referenceBelow, GwHwndPrev);
+        int guard = 0;
+        while (cursor != nint.Zero && guard++ < 2048)
+        {
+            if (cursor == candidateAbove)
+            {
+                return true;
+            }
+
+            cursor = GetWindow(cursor, GwHwndPrev);
+        }
+
+        return false;
+    }
+
+    public static bool IsRectCoveringMonitor(PixelRect foregroundRect, PixelRect monitorRect)
+    {
+        if (foregroundRect.IsEmpty || monitorRect.IsEmpty)
+        {
+            return false;
+        }
+
+        return foregroundRect.Left <= monitorRect.Left &&
+               foregroundRect.Top <= monitorRect.Top &&
+               foregroundRect.Right >= monitorRect.Right &&
+               foregroundRect.Bottom >= monitorRect.Bottom;
     }
 
     private static string? GetWindowClassName(nint hwnd)
@@ -314,7 +367,21 @@ public static partial class Win32TaskbarProbe
     private static partial bool IsWindowVisible(nint hWnd);
 
     [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsIconic(nint hWnd);
+
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmGetWindowAttribute(
+        nint hwnd,
+        int dwAttribute,
+        out int pvAttribute,
+        int cbAttribute);
+
+    [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetWindow(nint hWnd, uint uCmd);
 
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int GetClassNameW(nint hWnd, [Out] char[] lpClassName, int nMaxCount);
@@ -345,7 +412,4 @@ public static partial class Win32TaskbarProbe
         int cx,
         int cy,
         uint uFlags);
-
-    [LibraryImport("shell32.dll")]
-    private static partial int SHQueryUserNotificationState(out QueryUserNotificationState pquns);
 }

@@ -135,12 +135,13 @@ public partial class TaskbarStripWindow : Window
         double heightDip = ActualHeight > 0 ? ActualHeight : DesiredSize.Height;
         if (widthDip <= 0 || heightDip <= 0)
         {
-            Measure(new Size(600, 80));
-            widthDip = DesiredSize.Width;
-            heightDip = DesiredSize.Height;
+            StripContent.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            widthDip = Math.Max(widthDip, StripContent.DesiredSize.Width);
+            heightDip = Math.Max(heightDip, StripContent.DesiredSize.Height);
         }
 
-        TaskbarEnvironmentSnapshot env = Win32TaskbarProbe.CaptureEnvironment(fallbackDpi);
+        nint hwnd = new WindowInteropHelper(this).Handle;
+        TaskbarEnvironmentSnapshot env = Win32TaskbarProbe.CaptureEnvironment(fallbackDpi, hwnd);
         TaskbarPlacementResult placement = TaskbarPlacementCalculator.Calculate(
             env,
             _activeCount,
@@ -170,9 +171,23 @@ public partial class TaskbarStripWindow : Window
         if (!IsVisible)
         {
             Show();
+            UpdateLayout();
+
+            double renderedWidth = ActualWidth > 0 ? ActualWidth : widthDip;
+            double renderedHeight = ActualHeight > 0 ? ActualHeight : heightDip;
+            TaskbarPlacementResult refined = TaskbarPlacementCalculator.Calculate(
+                env,
+                _activeCount,
+                renderedWidth,
+                renderedHeight);
+            if (refined.ShouldShow)
+            {
+                Left = refined.LeftDip;
+                Top = refined.TopDip;
+            }
         }
 
-        nint hwnd = new WindowInteropHelper(this).Handle;
+        hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != nint.Zero)
         {
             Win32TaskbarProbe.ApplyNonActivatingToolWindowStyle(hwnd);
