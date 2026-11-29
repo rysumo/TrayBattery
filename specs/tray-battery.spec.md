@@ -92,3 +92,16 @@ stateDiagram-v2
 | **EC-05** | Hysteresis bounce `15% -> 25% -> 14%` | `Notified15` rises to `25%` then drops to `14%` | Remains `Notified15`, `Notification=None` (`26%` required to re-arm) |
 | **EC-06** | Malformed HID report | Truncated frame or `<pct> > 100` (`03 55 40 01 65`) | `TryParseBatteryReport` returns `false`, `batteryPercent=0`, `isCharging=null` |
 | **EC-07** | Repeated offline polls | Device already in `AppPersistedState` polled again with `IsConnected=false` | `LastSeenUtc` remains original disconnect/seen timestamp, not current poll time |
+
+### Expanded 2.4GHz Wireless Providers (v1.1.0)
+
+- **FR-13 (Logitech HID++ 2.0):** Enumerate Logitech receivers and wireless peripherals (`VID 0x046D`) on vendor-defined HID++ collections (`UsagePage 0xFF00` or `0xFF43`, `InputReportByteLength >= 20`, `OutputReportByteLength >= 20`). Resolve root feature `0x0000` -> `0x1004` (Unified Battery), `0x1000` (Battery Level Status), or `0x1001` (Battery Voltage) and `0x0005` (Device Type / Name) across direct (`0xFF`) and receiver slots (`0x01..0x06`).
+- **FR-14 (Razer HyperSpeed 2.4GHz):** Enumerate Razer wireless dongles/devices (`VID 0x1532`) exposing >=90-byte Feature Reports (`FeatureReportByteLength >= 90`). Query `0x07/0x80` (battery `0..255` scaled to `0..100%`) and `0x07/0x84` (charging status) with XOR CRC validation. Suppress false `0%` readings when `rawLevel == 0 && !isCharging` by reporting offline (`IsConnected = false`).
+- **FR-15 (CompX / Nordic 2.4GHz Mice):** Enumerate CompX/Nordic wireless mice (`VID 0x3554`, `0x373B`, excluding `1D57:FA60` and `258A:0049`) on vendor-defined collections (`UsagePage >= 0xFF00`, prioritizing `0xFF02:0x0002`, `In >= 17 && Out >= 17`). Send 17-byte Report `0x08` Cmd `0x04` with `0x55` additive checksum, validate responses, and retain last valid reading per device while asleep.
+- **FR-16 (Wireless 2.4GHz Headsets):** Enumerate wireless headset dongles for SteelSeries (`VID 0x1038`: Arctis 7 legacy, Arctis 7+, Arctis Nova 7/7X/Gen 2), HyperX (`VID 0x03F0`: Cloud II Wireless HP, Cloud Alpha Wireless; `VID 0x0951`: Cloud Flight Kingston), and Corsair (`VID 0x1B1C`: Void / Void Pro / Void Elite / HS70 Wireless). Handle offline dongle sentinel responses cleanly (`IsConnected = false`) and normalize discrete/percentage/voltage levels.
+
+| Case | Scenario | Input / Condition | Expected Result |
+| :--- | :--- | :--- | :--- |
+| **EC-08** | Razer dongle offline/asleep | `rawLevel == 0 && !isCharging` | Emit `IsConnected=false, BatteryPercent=null` (no false `0%` critical alert) |
+| **EC-09** | HID++ multi-slot Unifying/Bolt | Slot `0xFF` no reply; slots `0x01..0x06` queried | Returns valid readings per paired slot; ignores `0x8F`/`0xFF` error packets |
+| **EC-10** | Safe HID interface exclusion | Any HID interface with `0x01:0x02`, `0x01:0x06`, or `258A:0049` | `HidDeviceExchange` refuses to open handle (`IsSafeToOpenForIo == false`) |
