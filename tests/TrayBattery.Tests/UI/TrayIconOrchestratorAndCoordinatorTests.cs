@@ -129,11 +129,15 @@ public sealed class TrayIconOrchestratorAndCoordinatorTests
         IReadOnlyList<IDeviceBatteryProvider> providers = ProviderCatalog.CreateDefaultProviders();
         try
         {
-            Assert.Equal(4, providers.Count);
+            Assert.Equal(8, providers.Count);
             Assert.IsType<BluetoothClassicProvider>(providers[0]);
             Assert.IsType<BluetoothLeGattProvider>(providers[1]);
             Assert.IsType<AttackSharkX11Provider>(providers[2]);
-            Assert.IsType<StandardHidPowerProvider>(providers[3]);
+            Assert.IsType<LogitechHidppProvider>(providers[3]);
+            Assert.IsType<RazerWirelessProvider>(providers[4]);
+            Assert.IsType<CompXWirelessMouseProvider>(providers[5]);
+            Assert.IsType<WirelessHeadset24GhzProvider>(providers[6]);
+            Assert.IsType<StandardHidPowerProvider>(providers[7]);
         }
         finally
         {

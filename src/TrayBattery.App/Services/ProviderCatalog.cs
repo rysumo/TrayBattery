@@ -14,6 +14,10 @@ public static class ProviderCatalog
             new BluetoothClassicProvider(),
             new BluetoothLeGattProvider(),
             new AttackSharkX11Provider(),
+            new LogitechHidppProvider(),
+            new RazerWirelessProvider(),
+            new CompXWirelessMouseProvider(),
+            new WirelessHeadset24GhzProvider(),
             new StandardHidPowerProvider()
         ];
     }
