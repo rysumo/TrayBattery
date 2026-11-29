@@ -85,7 +85,10 @@ public sealed partial class WindowsToastAlertService : IToastAlertService
         }
     }
 
-    public static ToastAlertPayload BuildToastPayload(DeviceStatusView device, AlertNotificationKind kind)
+    public static ToastAlertPayload BuildToastPayload(
+        DeviceStatusView device,
+        AlertNotificationKind kind,
+        bool? supportsUrgentScenario = null)
     {
         ArgumentNullException.ThrowIfNull(device);
 
@@ -97,6 +100,8 @@ public sealed partial class WindowsToastAlertService : IToastAlertService
             ? "Dispositivo sem fio"
             : device.DisplayName.Trim();
 
+        bool useUrgentScenario = supportsUrgentScenario ?? OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
+
         string title;
         string body;
         string scenario;
@@ -106,7 +111,7 @@ public sealed partial class WindowsToastAlertService : IToastAlertService
             case AlertNotificationKind.CriticalBattery5:
                 title = $"Bateria crítica ({pct}%)";
                 body = $"{deviceName} atingiu nível crítico de carga ({pct}%). Conecte agora para evitar desligamento.";
-                scenario = "urgent";
+                scenario = useUrgentScenario ? "urgent" : "reminder";
                 break;
             case AlertNotificationKind.LowBattery15:
                 title = $"Bateria baixa ({pct}%)";
