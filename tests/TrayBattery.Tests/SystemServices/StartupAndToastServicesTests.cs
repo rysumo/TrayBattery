@@ -116,4 +116,32 @@ public sealed class StartupAndToastServicesTests
         Assert.DoesNotContain(payload.Title, static c => char.IsSurrogate(c));
         Assert.DoesNotContain(payload.Body, static c => char.IsSurrogate(c));
     }
+
+    [Theory]
+    [InlineData(false, "reminder")]
+    [InlineData(true, "urgent")]
+    public void WindowsToastAlertService_BuildToastPayload_UsesWindows10CompatibleScenarioFallback(
+        bool supportsUrgentScenario,
+        string expectedScenario)
+    {
+        DeviceStatusView device = new(
+            "bt:buds",
+            "REDMI Buds 8 Lite",
+            DeviceKind.Headset,
+            ConnectionProtocol.BluetoothClassic,
+            IsConnected: true,
+            BatteryPercent: 5,
+            IsCharging: false,
+            BatteryVisualState.CriticalRed,
+            DateTimeOffset.UtcNow,
+            IsHidden: false);
+
+        ToastAlertPayload payload = WindowsToastAlertService.BuildToastPayload(
+            device,
+            AlertNotificationKind.CriticalBattery5,
+            supportsUrgentScenario);
+
+        XDocument parsed = XDocument.Parse(payload.Xml);
+        Assert.Equal(expectedScenario, parsed.Root?.Attribute("scenario")?.Value);
+    }
 }
