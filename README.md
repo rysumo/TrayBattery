@@ -14,14 +14,14 @@
 
 Baixe a última versão pronta para usar na página oficial de Releases:
 
-**[Baixar TrayBattery v1.0.0 no GitHub Releases](https://github.com/rysumo/TrayBattery/releases/latest)**
+**[Baixar TrayBattery v1.1.0 no GitHub Releases](https://github.com/rysumo/TrayBattery/releases/latest)**
 
 Escolha a opção ideal para o seu PC:
 
 | Arquivo | Para quem é indicado | Pré-requisitos |
 | :--- | :--- | :--- |
-| **`TrayBattery-v1.0.0-win-x64-standalone.zip`** *(Recomendado)* | Basta extrair o `.zip` e dar duplo clique em `TrayBattery.App.exe` | **Nenhum** (funciona em qualquer Windows 10/11 64-bit) |
-| **`TrayBattery-v1.0.0-win-x64-portable.exe`** | Versão compacta (~26 MB) em arquivo único | Exige [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) |
+| **`TrayBattery-v1.1.0-win-x64-standalone.zip`** *(Recomendado)* | Basta extrair o `.zip` e dar duplo clique em `TrayBattery.App.exe` | **Nenhum** (funciona em qualquer Windows 10/11 64-bit) |
+| **`TrayBattery-v1.1.0-win-x64-portable.exe`** | Versão compacta em arquivo único | Exige [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) |
 
 > **Aviso sobre o Windows SmartScreen:** Como este é um projeto open-source independente sem certificado comercial pago de assinatura digital, o Windows pode exibir *"O Windows protegeu o computador"* na primeira abertura. Clique em **Mais informações** → **Executar assim mesmo**. Você pode conferir a integridade do arquivo comparando com o `SHA256SUMS.txt` da Release (`Get-FileHash .\TrayBattery.App.exe -Algorithm SHA256`).
 
@@ -53,10 +53,14 @@ Escolha a opção ideal para o seu PC:
 
 | Tipo de Conexão | Exemplos | Como funciona |
 | :--- | :--- | :--- |
+| **Logitech HID++ 2.0 (2.4GHz)** | Mouses, teclados e headsets **Lightspeed**, **Logi Bolt** e **Unifying** (G Pro X Superlight, G305, MX Master/Keys, G Pro X) | Resolve o root feature `0x0000` e consulta `0x1004` (Unified Battery), `0x1000` e `0x1001` nos slots direto (`0xFF`) e multi-dispositivo (`0x01..0x06`) sem G HUB |
+| **Razer HyperSpeed (2.4GHz)** | Viper V2/V3 Pro, DeathAdder V3 Pro, Basilisk e periféricos Razer HyperSpeed | Envia Feature Reports de 90 bytes (`0x07/0x80` e `0x07/0x84`) com validação CRC XOR e supressão de falso `0%` quando o mouse está desligado, sem Synapse |
+| **CompX / Nordic 2.4GHz** | **VXE R1**, **VGN Dragonfly**, **ATK**, **Kysona**, **Darmoshark**, **Zaopin** e Attack Shark (`VID 0x3554` / `0x373B`) | Consulta pacote HID de 17 bytes (`0x08/0x04` + checksum `0x55`) mantendo a última leitura conhecida durante repouso do mouse |
+| **Headsets 2.4GHz (USB Dongle)** | **SteelSeries** (Arctis 7, 7+, Nova 7 / Gen 2), **HyperX** (Cloud II Wireless, Cloud Alpha Wireless, Cloud Flight) e **Corsair** (Void / Void Pro / Void Elite / HS70) | Protocolos HID nativos via dongle USB com detecção de headset desligado, carregamento e normalização de níveis discretos ou tensão sem GG, NGENUITY ou iCUE |
+| **Attack Shark X11 (2.4GHz / Cabo)** | Receptor `1D57:FA60` e cabo USB `1D57:FA55` | Leitura compartilhada (`FILE_SHARE_READ \| FILE_SHARE_WRITE`) na interface de eventos sem interferir no cursor e unificação automática ao plugar o cabo para carregar |
 | **Bluetooth Clássico (HFP)** | Redmi Buds, Lenovo XT80, AirDots, fones BT em geral | Lê `DEVPKEY_Device_BatteryPercentage` correlacionando pelo MAC real para evitar falsos positivos quando o fone está guardado no estojo |
 | **Bluetooth Low Energy (BLE GATT)** | Teclados, mouses e headsets BLE modernos | Consulta o GATT Battery Service (`0x180F`: nível `0x2A19` e estado de carregamento `0x2A1A`), com fallback PnP |
-| **USB HID Power Device** | Headsets e teclados com dongle USB padrão (`UsagePage 0x84`/`0x85`) | Lê capacidade restante e flags nativas `Charging` / `ACPresent` |
-| **Attack Shark X11 (2.4GHz / Cabo)** | Receptor `1D57:FA60` e cabo USB `1D57:FA55` | Leitura compartilhada (`FILE_SHARE_READ \| FILE_SHARE_WRITE`) na interface de eventos sem interferir no cursor e unificação automática ao plugar o cabo para carregar |
+| **USB HID Power Device** | Headsets, controles e teclados com dongle USB padrão (`UsagePage 0x84`/`0x85`) | Lê capacidade restante e flags nativas `Charging` / `ACPresent` |
 
 ---
 
