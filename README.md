@@ -1,87 +1,137 @@
 # TrayBattery
 
-Lightweight native **Windows 11** taskbar & system tray monitor for wireless peripheral battery levels, charging state, offline device history, and low-battery alerts — built with **C# / .NET 10 (WPF + Win32 + WinRT)** without bloated vendor software.
+**Veja a bateria do seu mouse, fone e teclado sem fio direto na barra de tarefas do Windows 10 e Windows 11 — leve, sem anúncios e sem precisar instalar os softwares pesados das fabricantes.**
 
-![TrayBattery Flyout and Taskbar Strip Preview](assets/preview.png)
+[![Windows 10 & 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat-square&logo=windows)](https://github.com/rysumo/TrayBattery/releases/latest)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](LICENSE)
 
----
-
-## Features
-
-- **Clean Horizontal Windows 11 Taskbar Strip**
-  - Docks neatly alongside the Windows 11 notification area (`TrayNotifyWnd`) showing crisp vector device icons (`Mouse`, `Headset`, `Keyboard`, `Generic`) next to clear percentages and a slim semantic color bar.
-  - Adapts automatically to Windows 11 Light/Dark taskbar themes and Per-Monitor HiDPI scaling (`100%`–`200%+`).
-  - Automatically hides when fullscreen games or fullscreen videos are active (`SHQueryUserNotificationState`), and stays non-activating (`WS_EX_NOACTIVATE`) so it never steals focus.
-- **Fluent Windows 11 Flyout & Single Tray Anchor**
-  - Click the taskbar strip (or the single clean anchor icon in the system tray) to open the Fluent flyout listing **Connected** devices, **Offline** device history (with relative timestamps and hide/unhide controls), manual refresh, and **Start with Windows** toggle (`HKCU\...\Run`).
-- **Semantic Color System**
-  - **Blue (`#3B82F6`):** Charging (overrides all percentages)
-  - **Green (`#22C55E`):** `90%` – `100%`
-  - **Neutral Gray:** `16%` – `89%`
-  - **Red (`#EF4444`):** `0%` – `15%`
-- **Hysteresis-Guarded Windows Toast Alerts**
-  - Fires a native Windows 11 Toast notification at `<= 15%` (low battery) and `<= 5%` (critical), re-arming only when the peripheral starts charging or exceeds `25%` (eliminating `15% <-> 16%` notification spam).
+![Preview do TrayBattery mostrando o menu Flyout e a barra horizontal](assets/preview.png)
 
 ---
 
-## Supported Hardware Protocols
+## Download Rápido
 
-| Protocol | How It Works | Charging Support |
+Baixe a última versão pronta para usar na página oficial de Releases:
+
+**[Baixar TrayBattery v1.0.0 no GitHub Releases](https://github.com/rysumo/TrayBattery/releases/latest)**
+
+Escolha a opção ideal para o seu PC:
+
+| Arquivo | Para quem é indicado | Pré-requisitos |
 | :--- | :--- | :--- |
-| **Bluetooth Classic (HFP)** | Native Win32 `CfgMgr32` PnP query correlating parent `BTHENUM\DEV_<MAC>` `IsConnected` with child HFP `DEVPKEY_Device_BatteryPercentage` so disconnected earbuds stay in Offline | Disconnected in case |
-| **Bluetooth Low Energy (BLE GATT)** | WinRT GATT Battery Service `0x180F` (`0x2A19` Level + `0x2A1A` Battery Power State) with `BTHLEDevice` PnP fallback for HID-over-GATT locks | Yes (`0x2A1A` Power State) |
-| **USB-IF HID Power Device** | Standard HID `UsagePage 0x84` / `0x85` (`RemainingCapacity`, `Charging`, `ACPresent`) for compatible wireless USB headsets & keyboards | Yes |
-| **Attack Shark X11 (2.4GHz / USB)** | Shared (`FILE_SHARE_READ \| FILE_SHARE_WRITE`) non-intrusive listener on `1D57:FA60` telemetry interface (`MI_02&Col03`, `03 55 40 01 <pct>`) + unified `1D57:FA55` USB wired mode | Yes (USB wired + vendor status flags) |
+| **`TrayBattery-v1.0.0-win-x64-standalone.zip`** *(Recomendado)* | Basta extrair o `.zip` e dar duplo clique em `TrayBattery.App.exe` | **Nenhum** (funciona em qualquer Windows 10/11 64-bit) |
+| **`TrayBattery-v1.0.0-win-x64-portable.exe`** | Versão compacta (~26 MB) em arquivo único | Exige [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) |
 
-> **HID Safety Invariant:** Primary HID Mouse (`0x01:0x02`) and Keyboard (`0x01:0x06`) input collections are strictly excluded, and all Win32 HID handles are opened with `FILE_SHARE_READ | FILE_SHARE_WRITE` so cursor and keyboard input are never blocked.
+> **Aviso sobre o Windows SmartScreen:** Como este é um projeto open-source independente sem certificado comercial pago de assinatura digital, o Windows pode exibir *"O Windows protegeu o computador"* na primeira abertura. Clique em **Mais informações** → **Executar assim mesmo**. Você pode conferir a integridade do arquivo comparando com o `SHA256SUMS.txt` da Release (`Get-FileHash .\TrayBattery.App.exe -Algorithm SHA256`).
 
 ---
 
-## Architecture (Spec-Driven Development)
+## Como Usar (em 3 passos)
 
-```text
-specs/tray-battery.spec.md        # Formal SDD Layer 1 requirements & state machines
-src/
-  TrayBattery.Core/               # Pure domain models, contracts, color/alert state machines, packet parser
-  TrayBattery.Infrastructure/     # Win32 CfgMgr32, WinRT BLE GATT, SetupAPI/HID & JSON state store
-  TrayBattery.App/                # WPF Fluent Flyout, horizontal TaskbarStripWindow, Tray orchestrator
-tests/
-  TrayBattery.Tests/              # xUnit suite (219 unit & hardware-safety tests)
-scripts/
-  verify.ps1                      # Strict build (-warnaserror) + test gatekeeper
-```
+1. **Abra o `TrayBattery.App.exe`:** A barra horizontal com os periféricos conectados aparece automaticamente na barra de tarefas, ao lado do relógio/bandeja, junto de um ícone único na área de notificação.
+2. **Clique com o botão esquerdo** na barrinha (ou no ícone da bandeja) para abrir o painel com **Conectados**, histórico **Offline** e botão para ocultar fones antigos que você não usa mais no dia a dia.
+3. **Ative "Iniciar com o Windows"** no rodapé do painel para ele abrir sozinho sempre que você ligar o PC.
 
 ---
 
-## Build, Verify & Publish
+## Cores, Ícones e Alertas
 
-### Prerequisites
-- Windows 11 (build `22621` or newer)
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (`net10.0-windows10.0.22621.0`)
+| Cor | Significado | Regra |
+| :--- | :--- | :--- |
+| **Azul** (`#3B82F6`) | Carregando | Tem prioridade sobre qualquer porcentagem quando conectado ao cabo ou reportando carga |
+| **Verde** (`#22C55E`) | Bateria cheia / alta | `90%` a `100%` |
+| **Cinza neutro** | Uso normal | `16%` a `89%` (adapta automaticamente ao tema claro ou escuro da barra) |
+| **Vermelho** (`#EF4444`) | Bateria baixa | `0%` a `15%` |
 
-### Run Strict Build & All Tests
+- **Notificações nativas do Windows (anti-spam):** Avisa em `<= 15%` (bateria baixa) e novamente em `<= 5%` (nível crítico). Não repete o aviso se a leitura oscilar (`15% <-> 16%`) — só rearmando quando você colocar para carregar ou a bateria passar de `25%`.
+- **Ocultação em jogos e tela cheia:** A barra horizontal se esconde sozinha quando um jogo ou vídeo em tela cheia realmente cobre a barra de tarefas, reaparecendo assim que você volta para a área de trabalho.
+
+---
+
+## Dispositivos e Protocolos Suportados
+
+| Tipo de Conexão | Exemplos | Como funciona |
+| :--- | :--- | :--- |
+| **Bluetooth Clássico (HFP)** | Redmi Buds, Lenovo XT80, AirDots, fones BT em geral | Lê `DEVPKEY_Device_BatteryPercentage` correlacionando pelo MAC real para evitar falsos positivos quando o fone está guardado no estojo |
+| **Bluetooth Low Energy (BLE GATT)** | Teclados, mouses e headsets BLE modernos | Consulta o GATT Battery Service (`0x180F`: nível `0x2A19` e estado de carregamento `0x2A1A`), com fallback PnP |
+| **USB HID Power Device** | Headsets e teclados com dongle USB padrão (`UsagePage 0x84`/`0x85`) | Lê capacidade restante e flags nativas `Charging` / `ACPresent` |
+| **Attack Shark X11 (2.4GHz / Cabo)** | Receptor `1D57:FA60` e cabo USB `1D57:FA55` | Leitura compartilhada (`FILE_SHARE_READ \| FILE_SHARE_WRITE`) na interface de eventos sem interferir no cursor e unificação automática ao plugar o cabo para carregar |
+
+---
+
+## Perguntas Frequentes (FAQ)
+
+<details>
+<summary><strong>Meus fones Bluetooth estão no estojo, por que aparecem em "Offline"?</strong></summary>
+
+Fones intra-auriculares (TWS) desligam o rádio Bluetooth ao entrar no estojo para economizar bateria. O Windows guarda em cache a última porcentagem lida, mas o TrayBattery verifica o estado real de conexão pelo endereço MAC para não mostrar fones desligados na sua barra de tarefas.
+</details>
+
+<details>
+<summary><strong>Funciona no Windows 10?</strong></summary>
+
+Sim. O aplicativo tem suporte oficial para **Windows 10 (versão 2004 / build 19041 ou superior)** e **Windows 11**, adaptando cantos de janela, notificações Toast e posicionamento do Flyout mesmo se a sua barra de tarefas estiver no topo, embaixo ou nas laterais da tela.
+</details>
+
+<details>
+<summary><strong>Os ícones da bandeja não aparecem ao lado do relógio, onde estão?</strong></summary>
+
+Na barra de tarefas você verá a barra horizontal com `[ícone] %` logo ao lado da área de notificação. O ícone único de âncora pode ficar dentro da setinha `^` (*Mostrar ícones ocultos*) até você arrastá-lo para fora caso queira deixá-lo visível também.
+</details>
+
+<details>
+<summary><strong>Interfere no mouse em jogos competitivos ou anti-cheats?</strong></summary>
+
+Não. Coleções HID primárias de mouse (`0x01:0x02`) e teclado (`0x01:0x06`) nunca são abertas pelo aplicativo, e toda leitura de telemetria usa abertura compartilhada não bloqueante (`FILE_SHARE_READ | FILE_SHARE_WRITE`).
+</details>
+
+---
+
+## Compilar a partir do Código-Fonte (Desenvolvedores)
+
+### Pré-requisitos
+- Windows 10 (build `19041+`) ou Windows 11
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+
+### Verificar Build Estrito e Testes (`xUnit`)
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\verify.ps1
 ```
 
-### Publish Standalone Single-File Executable
+### Publicar Executável Único
 ```powershell
+# Versão leve (requer .NET 10 Desktop Runtime)
 dotnet publish .\src\TrayBattery.App\TrayBattery.App.csproj `
   -c Release -r win-x64 --self-contained false `
   -p:PublishSingleFile=true -o .\publish
+
+# Versão standalone (sem dependências externas)
+dotnet publish .\src\TrayBattery.App\TrayBattery.App.csproj `
+  -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o .\out\standalone
 ```
 
-### CLI Diagnostic & Preview Modes
+### Comandos CLI Úteis
 ```powershell
-# Inspect live detected peripherals as structured JSON without launching the tray UI
+# Diagnóstico rápido em JSON dos periféricos detectados agora
 .\publish\TrayBattery.App.exe --diagnose
 
-# Render a composite HiDPI preview image of the Flyout and Taskbar Strip
+# Gerar imagem de preview do Flyout e da barra horizontal
 .\publish\TrayBattery.App.exe --render-preview .\preview-out.png
+```
+
+### Estrutura SDD
+```text
+specs/tray-battery.spec.md        # Especificação formal (SDD Camada 1)
+src/TrayBattery.Core/             # Domínio puro, contratos, máquinas de estado e parser HID
+src/TrayBattery.Infrastructure/   # Win32 CfgMgr32, WinRT BLE GATT, SetupAPI/HID e persistência
+src/TrayBattery.App/              # Flyout Fluent WPF, TaskbarStripWindow e orquestrador
+tests/TrayBattery.Tests/          # Suíte automatizada xUnit
 ```
 
 ---
 
-## License
+## Licença
 
-Licensed under the [MIT License](LICENSE).
+Distribuído sob a licença [MIT](LICENSE).
