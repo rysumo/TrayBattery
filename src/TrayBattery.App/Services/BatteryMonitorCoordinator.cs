@@ -17,9 +17,13 @@ public sealed class BatteryMonitorCoordinator : IDisposable
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
     private AppPersistedState _currentState;
+    private AppPersistedState? _lastPersistedState;
+    private DateTimeOffset _lastPersistedUtc = DateTimeOffset.MinValue;
     private IReadOnlyList<DeviceReading> _lastReadings = Array.Empty<DeviceReading>();
     private AggregationResult _latestResult;
     private bool _disposed;
+
+    private static readonly TimeSpan MinTimestampOnlyPersistInterval = TimeSpan.FromMinutes(10);
 
     public BatteryMonitorCoordinator(
         IReadOnlyList<IDeviceBatteryProvider> providers,
@@ -68,11 +72,15 @@ public sealed class BatteryMonitorCoordinator : IDisposable
 
             _lastReadings = readings;
 
-            AggregationResult aggregated = DeviceStateAggregator.Aggregate(readings, _currentState, _utcNow());
+            DateTimeOffset now = _utcNow();
+            AggregationResult aggregated = DeviceStateAggregator.Aggregate(readings, _currentState, now);
             _currentState = aggregated.NextState;
             _latestResult = aggregated;
 
-            PersistStateSafely(_currentState);
+            if (ShouldPersistState(_currentState, now))
+            {
+                PersistStateSafely(_currentState, now);
+            }
 
             foreach (PendingBatteryAlert alert in aggregated.AlertsToSend)
             {
@@ -99,11 +107,12 @@ public sealed class BatteryMonitorCoordinator : IDisposable
         try
         {
             _currentState = DeviceStateAggregator.SetDeviceHidden(_currentState, deviceId, isHidden);
-            AggregationResult aggregated = DeviceStateAggregator.Aggregate(_lastReadings, _currentState, _utcNow());
+            DateTimeOffset now = _utcNow();
+            AggregationResult aggregated = DeviceStateAggregator.Aggregate(_lastReadings, _currentState, now);
             _currentState = aggregated.NextState;
             _latestResult = aggregated;
 
-            PersistStateSafely(_currentState);
+            PersistStateSafely(_currentState, now);
             StateUpdated?.Invoke(this, aggregated);
             return aggregated;
         }
@@ -141,11 +150,45 @@ public sealed class BatteryMonitorCoordinator : IDisposable
         }
     }
 
-    private void PersistStateSafely(AppPersistedState state)
+    private bool ShouldPersistState(AppPersistedState next, DateTimeOffset now)
+    {
+        AppPersistedState? prev = _lastPersistedState;
+        if (prev is null)
+        {
+            return true;
+        }
+
+        if (prev.SchemaVersion != next.SchemaVersion ||
+            prev.HiddenDeviceIds.Count != next.HiddenDeviceIds.Count ||
+            !prev.HiddenDeviceIds.SetEquals(next.HiddenDeviceIds) ||
+            prev.Devices.Count != next.Devices.Count)
+        {
+            return true;
+        }
+
+        foreach ((string id, PersistedDeviceRecord nextRec) in next.Devices)
+        {
+            if (!prev.Devices.TryGetValue(id, out PersistedDeviceRecord? prevRec) ||
+                prevRec.LastBatteryPercent != nextRec.LastBatteryPercent ||
+                prevRec.AlertStage != nextRec.AlertStage ||
+                prevRec.Kind != nextRec.Kind ||
+                prevRec.Protocol != nextRec.Protocol ||
+                !string.Equals(prevRec.DisplayName, nextRec.DisplayName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return (now - _lastPersistedUtc) >= MinTimestampOnlyPersistInterval;
+    }
+
+    private void PersistStateSafely(AppPersistedState state, DateTimeOffset now)
     {
         try
         {
             _stateStore.Save(state);
+            _lastPersistedState = state;
+            _lastPersistedUtc = now;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
