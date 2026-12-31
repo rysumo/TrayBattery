@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using TrayBattery.App.Services;
 using TrayBattery.App.Tray;
@@ -32,8 +33,16 @@ public partial class App : Application
     private FlyoutWindow? _flyoutWindow;
     private WindowsThemeSnapshot _currentTheme = new(false, false);
 
+    static App()
+    {
+        // Must run before WPF creates any MediaSystem / PresentationCore window resources.
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+
         base.OnStartup(e);
 
         if (TryGetCliOption(e.Args, "--render-preview", out string? previewPath))
@@ -88,25 +97,16 @@ public partial class App : Application
         _coordinator = new BatteryMonitorCoordinator(_providers, stateStore, toastService);
         _coordinator.StateUpdated += OnCoordinatorStateUpdated;
 
-        _flyoutWindow = new FlyoutWindow();
-        _flyoutWindow.ApplyTheme(_currentTheme.AppsUseLightTheme);
-        _flyoutWindow.SetStartupChecked(_startupService.IsEnabled());
-        _flyoutWindow.UpdateSnapshot(_coordinator.LatestResult);
-        _flyoutWindow.RefreshRequested += async (_, _) => await RefreshNowAsync();
-        _flyoutWindow.StartupToggled += OnStartupToggled;
-        _flyoutWindow.DeviceHiddenToggled += OnDeviceHiddenToggled;
-        _flyoutWindow.ExitRequested += (_, _) => Shutdown(0);
-
         _trayOrchestrator = new TrayIconOrchestrator(
             _startupService,
-            onToggleFlyout: () => Dispatcher.Invoke(() => _flyoutWindow?.ToggleVisibility(_taskbarStripWindow?.GetAnchorDipBounds())),
-            onOpenFlyout: () => Dispatcher.Invoke(() => _flyoutWindow?.ShowAnchored(_taskbarStripWindow?.GetAnchorDipBounds())),
+            onToggleFlyout: () => Dispatcher.Invoke(() => EnsureFlyoutWindow().ToggleVisibility(_taskbarStripWindow?.GetAnchorDipBounds())),
+            onOpenFlyout: () => Dispatcher.Invoke(() => EnsureFlyoutWindow().ShowAnchored(_taskbarStripWindow?.GetAnchorDipBounds())),
             onRefreshNow: () => Dispatcher.InvokeAsync(async () => await RefreshNowAsync()),
             onExit: () => Dispatcher.Invoke(() => Shutdown(0)),
             appsUseLightTheme: _currentTheme.AppsUseLightTheme);
 
         _taskbarStripWindow = new TaskbarStripWindow();
-        _taskbarStripWindow.StripLeftClicked += (_, anchor) => _flyoutWindow?.ToggleVisibility(anchor);
+        _taskbarStripWindow.StripLeftClicked += (_, anchor) => EnsureFlyoutWindow().ToggleVisibility(anchor);
         _taskbarStripWindow.StripRightClicked += (_, _) => _trayOrchestrator?.ShowContextMenuAtCursor();
 
         _trayOrchestrator.ApplySnapshot(
@@ -241,11 +241,35 @@ public partial class App : Application
         }
     }
 
-    private double GetPrimaryDpiScale()
+    private FlyoutWindow EnsureFlyoutWindow()
     {
         if (_flyoutWindow is not null)
         {
-            DpiScale dpi = VisualTreeHelper.GetDpi(_flyoutWindow);
+            return _flyoutWindow;
+        }
+
+        FlyoutWindow window = new();
+        window.ApplyTheme(_currentTheme.AppsUseLightTheme);
+        window.SetStartupChecked(_startupService?.IsEnabled() ?? false);
+        if (_coordinator is not null)
+        {
+            window.UpdateSnapshot(_coordinator.LatestResult);
+        }
+
+        window.RefreshRequested += async (_, _) => await RefreshNowAsync();
+        window.StartupToggled += OnStartupToggled;
+        window.DeviceHiddenToggled += OnDeviceHiddenToggled;
+        window.ExitRequested += (_, _) => Shutdown(0);
+        _flyoutWindow = window;
+        return window;
+    }
+
+    private double GetPrimaryDpiScale()
+    {
+        Visual? source = (Visual?)_flyoutWindow ?? _taskbarStripWindow;
+        if (source is not null && PresentationSource.FromVisual(source) is not null)
+        {
+            DpiScale dpi = VisualTreeHelper.GetDpi(source);
             if (dpi.DpiScaleX > 0)
             {
                 return dpi.DpiScaleX;

@@ -21,6 +21,12 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Hybrid WPF + WinForms: WPF consumes PerMonitorV2 from app.manifest while WinForms consumes ApplicationHighDpiMode -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <!-- Low-memory GC profile for a long-running background tray utility -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+    <TieredCompilation>true</TieredCompilation>
+    <TieredPGO>true</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>
