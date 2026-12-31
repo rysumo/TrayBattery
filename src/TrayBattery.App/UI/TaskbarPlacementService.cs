@@ -325,10 +325,10 @@ public static partial class Win32TaskbarProbe
                foregroundRect.Bottom >= monitorRect.Bottom;
     }
 
-    private static string? GetWindowClassName(nint hwnd)
+    private static unsafe string? GetWindowClassName(nint hwnd)
     {
-        char[] buffer = new char[128];
-        int len = GetClassNameW(hwnd, buffer, buffer.Length);
+        char* buffer = stackalloc char[128];
+        int len = GetClassNameW(hwnd, buffer, 128);
         return len > 0 ? new string(buffer, 0, len) : null;
     }
 
@@ -384,7 +384,7 @@ public static partial class Win32TaskbarProbe
     private static partial nint GetWindow(nint hWnd, uint uCmd);
 
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial int GetClassNameW(nint hWnd, [Out] char[] lpClassName, int nMaxCount);
+    private static unsafe partial int GetClassNameW(nint hWnd, char* lpClassName, int nMaxCount);
 
     [LibraryImport("user32.dll")]
     private static partial nint MonitorFromWindow(nint hwnd, uint dwFlags);

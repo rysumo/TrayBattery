@@ -8,6 +8,8 @@ namespace TrayBattery.App.UI;
 
 public partial class TaskbarStripContent : UserControl
 {
+    private bool? _appliedLightTaskbar;
+
     public TaskbarStripContent()
     {
         InitializeComponent();
@@ -16,6 +18,13 @@ public partial class TaskbarStripContent : UserControl
 
     public void ApplyTheme(bool lightTaskbar)
     {
+        if (_appliedLightTaskbar == lightTaskbar)
+        {
+            return;
+        }
+
+        _appliedLightTaskbar = lightTaskbar;
+
         if (lightTaskbar)
         {
             SetBrush("StripHoverBrush", Color.FromArgb(0x16, 0x0F, 0x17, 0x2A));

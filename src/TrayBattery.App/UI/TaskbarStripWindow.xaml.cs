@@ -12,6 +12,7 @@ public partial class TaskbarStripWindow : Window
     private readonly DispatcherTimer _repositionTimer;
     private int _activeCount;
     private bool _lightTaskbar;
+    private nint _styledHwnd;
     private bool _disposed;
 
     public TaskbarStripWindow()
@@ -24,7 +25,7 @@ public partial class TaskbarStripWindow : Window
 
         _repositionTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(550)
+            Interval = TimeSpan.FromMilliseconds(1000)
         };
         _repositionTimer.Tick += (_, _) => RepositionAndSyncVisibility();
         _repositionTimer.Start();
@@ -158,20 +159,26 @@ public partial class TaskbarStripWindow : Window
             return;
         }
 
+        bool positionChanged = false;
         if (Math.Abs(Left - placement.LeftDip) >= 0.5)
         {
             Left = placement.LeftDip;
+            positionChanged = true;
         }
 
         if (Math.Abs(Top - placement.TopDip) >= 0.5)
         {
             Top = placement.TopDip;
+            positionChanged = true;
         }
 
+        bool justShown = false;
         if (!IsVisible)
         {
             Show();
             UpdateLayout();
+            justShown = true;
+            positionChanged = true;
 
             double renderedWidth = ActualWidth > 0 ? ActualWidth : widthDip;
             double renderedHeight = ActualHeight > 0 ? ActualHeight : heightDip;
@@ -190,8 +197,16 @@ public partial class TaskbarStripWindow : Window
         hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != nint.Zero)
         {
-            Win32TaskbarProbe.ApplyNonActivatingToolWindowStyle(hwnd);
-            Win32TaskbarProbe.AssertTopMostNoActivate(hwnd);
+            if (_styledHwnd != hwnd)
+            {
+                Win32TaskbarProbe.ApplyNonActivatingToolWindowStyle(hwnd);
+                _styledHwnd = hwnd;
+            }
+
+            if (justShown || positionChanged)
+            {
+                Win32TaskbarProbe.AssertTopMostNoActivate(hwnd);
+            }
         }
     }
 
